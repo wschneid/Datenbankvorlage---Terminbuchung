@@ -2,6 +2,22 @@
 
 Vorlage (Preset) für die Moodle-Aktivität **Datenbank**, mit der sich Kursteilnehmer für feste Termine eintragen – zum Beispiel für Präsentationen, Sprechstunden, Beratungsgespräche oder Workshops. Jeder Termin kann nur so oft gebucht werden, wie Plätze vorhanden sind; bereits vergebene Termine sind im Buchungsformular gesperrt.
 
+## Screenshots
+
+**Übersicht (Listenansicht)** – ein Kalenderblatt je Tag, Belegungsstand, weitere Namen rechts neben dem Buchenden:
+
+![Übersicht mit Kalenderblättern](docs/screenshots/uebersicht.png)
+
+**Buchungsformular** – belegte Termine sind gesperrt, Gruppenmitglieder und Thema werden mit eingetragen:
+
+![Buchungsformular](docs/screenshots/buchungsformular.png)
+
+**Druckansicht** – A4-Liste mit Leerzeilen für freie Termine und Abhakspalte:
+
+![Druckansicht](docs/screenshots/druckansicht.png)
+
+Die Screenshots zeigen Beispieldaten mit folgenden Einstellungen: weitere Namen erlaubt (höchstens 3), Notizfeld „Thema der Präsentation“, Buchungsschluss gesetzt.
+
 ## Funktionen
 
 - **Buchungsformular** mit Tageskarten im Kalenderblatt-Stil; belegte Termine sind ausgegraut, freie Plätze werden angezeigt.
@@ -83,6 +99,7 @@ Die Beschriftung des Notizfeldes im Buchungsformular kommt aus der Feldbeschreib
 | `preset/jstemplate.js` | JavaScript-Vorlage (bewusst leer) |
 | `preset/preset.xml` | Felder und Einstellungen |
 | `Terminbuchung-preset.zip` | fertiges Preset zum Import |
+| `docs/screenshots/` | Abbildungen für diese Anleitung |
 
 ## Preset-ZIP selbst erstellen
 
