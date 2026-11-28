@@ -1,0 +1,739 @@
+  </div><!-- /tf-entries -->
+</div><!-- /tf-app.tf-list -->
+
+<script>
+(() => {
+  'use strict';
+
+  // Einstellungen - werden vom Termin-Editor gesetzt (gleicher Block wie im Formular).
+  const CONFIG = Object.assign({ capacity: 1, deadline: '', noteLabel: 'Notiz', printTitle: '' },
+    /*TF-CONFIG*/{"capacity":1,"deadline":"","extraNames":false,"minNames":0,"maxNames":4,"label":"Weitere Gruppenmitglieder","hint":"","noteLabel":"Notiz","printTitle":""}/*/TF-CONFIG*/);
+  const CAPACITY = Math.max(1, Math.round(Number(CONFIG.capacity)) || 1);
+  const NOTE_LABEL = String(CONFIG.noteLabel || 'Notiz').replace(/\s*\(optional\)\s*$/i, '') || 'Notiz';
+
+  const DATE_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d(-([01]\d|2[0-3]):[0-5]\d)?$/;
+  const ALL_DAY_PATTERN   = /^\d{4}-\d{2}-\d{2}$/;
+  const ALL_DAY_LABEL     = 'ganzt\u00e4gig';
+  const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+
+  const isValidDate = (value) => DATE_TIME_PATTERN.test(value) || ALL_DAY_PATTERN.test(value);
+  const isAllDay    = (dateTime) => !dateTime.includes('T');
+
+  // Ein Termin ist entweder ganztaegig (ohne T), ein Startzeitpunkt
+  // (…THH:MM) oder ein Zeitraum (…THH:MM-HH:MM).
+  const startTimeOf = (dateTime) => dateTime.split('T')[1].split('-')[0];
+  const endTimeOf   = (dateTime) => dateTime.split('T')[1].split('-')[1] || null;
+  const timeTextOf  = (dateTime) => {
+    const end = endTimeOf(dateTime);
+    return end ? `${startTimeOf(dateTime)}\u2013${end}` : startTimeOf(dateTime);
+  };
+
+  const minutesOfTime = (value) => {
+    const [h, m] = value.split(':').map(Number);
+    return h * 60 + m;
+  };
+  // Dauer eines Zeitraums in Minuten; null, wenn keine Endzeit hinterlegt ist.
+  const durationOf = (dateTime) => {
+    const end = endTimeOf(dateTime);
+    if (!end) return null;
+    let span = minutesOfTime(end) - minutesOfTime(startTimeOf(dateTime));
+    if (span <= 0) span += 24 * 60;   // Zeitraum ueber Mitternacht
+    return span;
+  };
+
+  const formatDay = (isoDay) => {
+    const [year, month, day] = isoDay.split('-').map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return `${WEEKDAYS[date.getUTCDay()]}, ${String(day).padStart(2, '0')}.${String(month).padStart(2, '0')}.${year}`;
+  };
+
+  const WEEKDAYS_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+  const formatDayLong = (isoDay) => {
+    const [year, month, day] = isoDay.split('-').map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return `${WEEKDAYS_LONG[date.getUTCDay()]}, ${String(day).padStart(2, '0')}.${String(month).padStart(2, '0')}.${year}`;
+  };
+
+  // Buchungsschluss (Ortszeit des Browsers)
+  const deadlineDate = (() => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(String(CONFIG.deadline || ''));
+    return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : null;
+  })();
+  const deadlineText = deadlineDate
+    ? `${formatDayLong(`${deadlineDate.getFullYear()}-${String(deadlineDate.getMonth() + 1).padStart(2, '0')}-${String(deadlineDate.getDate()).padStart(2, '0')}`)}, ` +
+      `${String(deadlineDate.getHours()).padStart(2, '0')}:${String(deadlineDate.getMinutes()).padStart(2, '0')} Uhr`
+    : '';
+  const isClosed = () => !!deadlineDate && Date.now() > deadlineDate.getTime();
+
+  const longLabelOf = (dt) => isAllDay(dt)
+    ? `${formatDay(dt)} (${ALL_DAY_LABEL})`
+    : `${formatDay(dt.split('T')[0])}, ${timeTextOf(dt)} Uhr`;
+
+  const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+
+  const initialsOf = (name) => {
+    const parts = String(name).trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return '?';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  };
+
+  const root   = document.querySelector('.tf-app.tf-list');
+  const target = document.getElementById('tf-list-table');
+  if (!root || !target) return;
+
+  // ---- Eintraege einlesen -------------------------------------------------
+  // Name und Aktionsmenue werden spaeter als echte Knoten verschoben (nicht per
+  // innerHTML kopiert), damit Profil-Link und Moodle-Handler erhalten bleiben.
+  // [[json]] stammt aus Nutzereingaben und wird nur als Text gelesen.
+  const entries = [...root.querySelectorAll('#tf-entries .tf-entry')].map((entryEl) => {
+    const userEl    = entryEl.querySelector('.tf-user');
+    const jsonEl    = entryEl.querySelector('.tf-json');
+    const noteEl    = entryEl.querySelector('.tf-note');
+    const actionsEl = entryEl.querySelector('.tf-actions');
+
+    let data = {};
+    try {
+      data = JSON.parse(jsonEl ? jsonEl.textContent.trim() : '') || {};
+    } catch (parseError) {
+      data = {};
+    }
+    const booking = typeof data.booking === 'string' && isValidDate(data.booking) ? data.booking : null;
+    const slots = Array.isArray(data.slots) ? data.slots.filter((s) => typeof s === 'string' && isValidDate(s)) : [];
+    const names = Array.isArray(data.names)
+      ? data.names.filter((n) => typeof n === 'string' && n.trim()).map((n) => n.trim().slice(0, 80))
+      : [];
+
+    return {
+      userEl,
+      actionsEl,
+      noteEl,
+      userName: userEl ? userEl.textContent.trim() : '',
+      hasNote: !!(noteEl && noteEl.textContent.trim().length > 0),
+      booking,
+      slots,
+      names
+    };
+  });
+
+  // ---- Verwalter erkennen ----------------------------------------------------
+  // Moodle zeigt Aktionsmenues nur fuer Eintraege, die man bearbeiten darf.
+  // Sieht jemand sie bei mindestens zwei Eintraegen, verwaltet er die Datenbank
+  // (Lehrer). Das Formular erlaubt ihm dann auch nach Buchungsschluss Buchungen.
+  (() => {
+    const editable = entries.filter((e) => e.actionsEl && e.actionsEl.querySelector('a, button')).length;
+    const params = new URLSearchParams(window.location.search);
+    const key = `tfManager:${params.get('d') || params.get('id') || ''}`;
+    try {
+      if (editable >= 2) localStorage.setItem(key, '1');
+    } catch (e) { /* Speicher nicht verfuegbar - dann gilt die Sperre auch fuer Lehrer */ }
+  })();
+
+  // ---- Mehrfach vorkommende Namen ------------------------------------------
+  // Wer als Gruppenmitglied eingetragen ist und zusaetzlich selbst bucht (oder
+  // in zwei Gruppen steht), wird markiert. Verglichen wird ohne Gross-/Klein-
+  // schreibung und ohne doppelte Leerzeichen.
+  const normName = (n) => String(n).toLowerCase().replace(/\s+/g, ' ').trim();
+  const nameCount = new Map();
+  entries.forEach((entry) => {
+    const own = new Set([entry.userName, ...entry.names].map(normName).filter(Boolean));
+    own.forEach((n) => nameCount.set(n, (nameCount.get(n) || 0) + 1));
+  });
+  const isDuplicateName = (n) => (nameCount.get(normName(n)) || 0) > 1;
+  const hasDuplicate = (entry) => [entry.userName, ...entry.names].some((n) => n && isDuplicateName(n));
+
+  // ---- Link zum Eingabeformular (zum Abruf der angebotenen Termine) --------
+  const pageUrl = new URL(window.location.href);
+  const idParam = pageUrl.searchParams.has('d') ? ['d', pageUrl.searchParams.get('d')]
+    : pageUrl.searchParams.has('id') ? ['id', pageUrl.searchParams.get('id')] : null;
+  const addUrl = new URL('edit.php', document.baseURI || window.location.href);
+  if (idParam) addUrl.searchParams.set(idParam[0], idParam[1]);
+
+  // ---- Angebotene Termine ermitteln ---------------------------------------
+  // Die Terminliste steht nur in den Optionen des Feldes "events". Sie wird
+  // aus dem Eingabeformular gelesen (DOMParser fuehrt keine Skripte aus).
+  // Klappt das nicht (z. B. weil ein Schueler schon gebucht hat und Moodle das
+  // Formular deshalb sperrt), dienen die in den Buchungen mitgespeicherten
+  // Terminlisten als Ersatz.
+  const loadOfferedSlots = async () => {
+    const response = await fetch(addUrl.href, { credentials: 'same-origin', cache: 'no-store' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const select = doc.querySelector('#tf-source select');
+    if (!select) throw new Error('Terminliste nicht gefunden');
+    const list = [...select.options].map((o) => (o.value || '').trim()).filter(isValidDate);
+    return [...new Set(list)].sort();
+  };
+
+  // ---- Darstellung --------------------------------------------------------
+  // Zuletzt dargestellter Stand, wird von der Druckansicht wiederverwendet.
+  let lastView = null;
+
+  const render = (offeredSlots, offeredKnown) => {
+    const offeredSet = new Set(offeredSlots);
+
+    // Buchungen je Termin sammeln.
+    const bookingsBySlot = new Map();
+    const unbooked = [];
+    entries.forEach((entry, index) => {
+      if (!entry.booking) { unbooked.push(index); return; }
+      if (!bookingsBySlot.has(entry.booking)) bookingsBySlot.set(entry.booking, []);
+      bookingsBySlot.get(entry.booking).push(index);
+    });
+
+    // Angezeigt werden alle angebotenen Termine plus alle tatsaechlich
+    // gebuchten (auch wenn ein Termin inzwischen aus der Liste entfernt wurde).
+    const allSlots = [...new Set([...offeredSlots, ...bookingsBySlot.keys()])].sort();
+    lastView = { allSlots, bookingsBySlot, offeredSet, offeredKnown };
+
+    const toolbar = document.getElementById('tf-toolbar');
+    if (toolbar) {
+      toolbar.innerHTML = allSlots.length > 0
+        ? '<button type="button" class="tf-btn" id="tf-print-btn">🖨 Druckansicht</button>'
+        : '';
+    }
+
+    if (allSlots.length === 0) {
+      target.innerHTML = '<div class="tf-empty">Noch keine Buchungen vorhanden.<br>' +
+        'Sobald sich jemand eintr\u00e4gt, erscheint die Buchung hier.</div>';
+    }
+
+    const countOf = (dt) => (bookingsBySlot.get(dt) || []).length;
+    const freeOf  = (dt) => Math.max(0, CAPACITY - countOf(dt));
+    const freeSlots = offeredSlots.filter((dt) => freeOf(dt) > 0);
+    const overSlots = [...bookingsBySlot.keys()].filter((dt) => countOf(dt) > CAPACITY);
+
+    // ---- Hero: Belegungsstand ---------------------------------------------
+    const heroTarget = document.getElementById('tf-hero');
+    if (heroTarget && allSlots.length > 0) {
+      const bookingTotal = [...bookingsBySlot.entries()]
+        .filter(([dt]) => !offeredKnown || offeredSet.has(dt))
+        .reduce((sum, [, list]) => sum + list.length, 0);
+      let headline;
+      if (!offeredKnown) {
+        headline = `${bookingTotal} ${bookingTotal === 1 ? 'Buchung' : 'Buchungen'}`;
+      } else if (CAPACITY > 1) {
+        const places = offeredSlots.length * CAPACITY;
+        const free = offeredSlots.reduce((sum, dt) => sum + freeOf(dt), 0);
+        headline = `${free} von ${places} Plätzen frei`;
+      } else {
+        headline = `${freeSlots.length} von ${offeredSlots.length} ${offeredSlots.length === 1 ? 'Termin' : 'Terminen'} frei`;
+      }
+      const parts = [];
+      if (offeredKnown) {
+        parts.push(`${bookingTotal} ${bookingTotal === 1 ? 'Buchung' : 'Buchungen'}`);
+        parts.push(freeSlots.length > 0 ? `nächster freier Termin: ${longLabelOf(freeSlots[0])}` : 'alle Termine sind vergeben');
+      } else {
+        parts.push('Die Liste der freien Termine konnte nicht geladen werden.');
+      }
+      if (CAPACITY > 1) parts.push(`${CAPACITY} Plätze je Termin`);
+      if (deadlineDate) {
+        parts.push(isClosed() ? `Buchungsschluss war ${deadlineText}` : `Buchungsschluss: ${deadlineText}`);
+      }
+      if (overSlots.length > 0) {
+        parts.push(`${overSlots.length} ${overSlots.length === 1 ? 'Termin ist' : 'Termine sind'} überbucht`);
+      }
+      const dupEntries = entries.filter(hasDuplicate).length;
+      if (dupEntries > 0) {
+        parts.push(`${dupEntries} ${dupEntries === 1 ? 'Buchung enthält' : 'Buchungen enthalten'} Namen, die mehrfach vorkommen`);
+      }
+      heroTarget.innerHTML =
+        '<div class="tf-hero">' +
+        '<span class="tf-hero__star" aria-hidden="true">📅</span>' +
+        '<div class="tf-hero__body">' +
+        `<div class="tf-hero__dates">${escapeHtml(headline)}</div>` +
+        `<div class="tf-hero__meta">${escapeHtml(parts.join(' · '))}</div>` +
+        '</div></div>';
+    }
+
+    if (allSlots.length === 0) return;
+
+    // ---- Tabelle: eine Zeile je Buchung, freie Termine mit einer Zeile ------
+    const dayGroups = new Map();
+    for (const dt of allSlots) {
+      const day = dt.split('T')[0];
+      if (!dayGroups.has(day)) dayGroups.set(day, []);
+      dayGroups.get(day).push(dt);
+    }
+
+    const nameCell = (index) => {
+      const entry = entries[index];
+      const extra = entry.names.length
+        ? '<span class="tf-names-inline">' + entry.names.map((n) =>
+            `<span class="tf-names-inline__item${isDuplicateName(n) ? ' is-dup' : ''}"` +
+            `${isDuplicateName(n) ? ' title="Name kommt mehrfach vor"' : ''}>${escapeHtml(n)}</span>`).join('') +
+          '</span>'
+        : '';
+      const dup = isDuplicateName(entry.userName)
+        ? '<span class="tf-chip tf-chip--warn" title="Diese Person steht auch in einer anderen Buchung">mehrfach</span>' : '';
+      return `<span class="tf-namecell"><span class="tf-matrix__name" data-user-index="${index}">` +
+        `<span class="tf-avatar" aria-hidden="true">${escapeHtml(initialsOf(entry.userName))}</span></span>${dup}${extra}</span>`;
+    };
+
+    const noteCell = (index) => entries[index].hasNote
+      ? `<button type="button" class="tf-iconbtn tf-note-btn" data-note-index="${index}" ` +
+        `title="Notiz anzeigen" aria-label="Notiz anzeigen">💬</button>`
+      : '';
+
+    // Status eines Termins als Chip.
+    const statusChip = (dt) => {
+      const count = countOf(dt);
+      if (offeredKnown && !offeredSet.has(dt)) {
+        return '<span class="tf-chip tf-chip--warn">nicht mehr angeboten</span>';
+      }
+      if (count > CAPACITY) {
+        return CAPACITY === 1
+          ? '<span class="tf-chip tf-chip--double">⚠ doppelt gebucht</span>'
+          : `<span class="tf-chip tf-chip--double">⚠ überbucht ${count}/${CAPACITY}</span>`;
+      }
+      if (count === 0) {
+        return CAPACITY === 1
+          ? '<span class="tf-chip tf-chip--free">frei</span>'
+          : `<span class="tf-chip tf-chip--free">frei 0/${CAPACITY}</span>`;
+      }
+      if (count < CAPACITY) {
+        return `<span class="tf-chip tf-chip--partial">${count}/${CAPACITY} · noch ${CAPACITY - count} frei</span>`;
+      }
+      return CAPACITY === 1
+        ? '<span class="tf-chip tf-chip--booked">gebucht</span>'
+        : `<span class="tf-chip tf-chip--booked">voll ${count}/${CAPACITY}</span>`;
+    };
+
+    // Je Tag ein eigener Block mit Kalenderblatt links und Tabelle rechts.
+    const MONTHS_SHORT = ['Jan', 'Feb', 'M\u00e4r', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+    const tableHead = '<thead><tr><th scope="col">Uhrzeit</th><th scope="col">Status</th><th scope="col">Gebucht von</th>' +
+      `<th scope="col">${escapeHtml(NOTE_LABEL)}</th><th scope="col"><span class="tf-sr-only">Kalender</span></th>` +
+      '<th scope="col"><span class="tf-sr-only">Aktionen</span></th></tr></thead>';
+
+    const dayBlocks = [...dayGroups.keys()].sort().map((day) => {
+      const [yy, mm, dd] = day.split('-').map(Number);
+      const dow = new Date(Date.UTC(yy, mm - 1, dd)).getUTCDay();
+      const weekend = dow === 0 || dow === 6;
+      const daySlots = dayGroups.get(day);
+      const freeHere = daySlots.filter((dt) => !offeredKnown || offeredSet.has(dt))
+        .reduce((sum, dt) => sum + freeOf(dt), 0);
+      const freeText = freeHere === 0 ? 'ausgebucht' : `${freeHere} ${CAPACITY > 1 ? (freeHere === 1 ? 'Platz' : 'Pl\u00e4tze') : ''} frei`.replace('  ', ' ');
+      const sheet = `<div class="tf-listday__aside">` +
+        `<div class="tf-day__date" aria-hidden="true">` +
+        `<span class="tf-day__mon">${MONTHS_SHORT[mm - 1]} ${yy}</span>` +
+        `<span class="tf-day__num">${String(dd).padStart(2, '0')}</span>` +
+        `<span class="tf-day__dow">${WEEKDAYS[dow]}</span>` +
+        `</div>` +
+        `<span class="tf-listday__free${freeHere === 0 ? ' is-full' : ''}">${freeText}</span>` +
+        `</div>`;
+      const slotRows = dayGroups.get(day).map((dt) => {
+        const time = isAllDay(dt) ? `<em>${ALL_DAY_LABEL}</em>` : `${timeTextOf(dt)} Uhr`;
+        const booked = bookingsBySlot.get(dt) || [];
+
+        if (booked.length === 0) {
+          return `<tr class="is-free tf-slotstart"><td class="tf-booktable__time">${time}</td>` +
+            `<td>${statusChip(dt)}</td>` +
+            '<td class="tf-booktable__muted">–</td><td></td><td></td><td></td></tr>';
+        }
+
+        const cls = booked.length > CAPACITY ? 'is-double' : 'is-booked';
+        return booked.map((index, pos) => `<tr class="${cls}${pos === 0 ? ' tf-slotstart' : ''}">` +
+          `<td class="tf-booktable__time">${pos === 0 ? time : ''}</td>` +
+          `<td>${pos === 0 ? statusChip(dt) : ''}</td>` +
+          `<td>${nameCell(index)}</td>` +
+          `<td class="tf-booktable__icon">${noteCell(index)}</td>` +
+          `<td class="tf-booktable__icon"><button type="button" class="tf-iconbtn tf-ical-btn" data-datetime="${dt}" ` +
+          `data-name-index="${index}" title="Als Kalendereintrag exportieren" aria-label="Als Kalendereintrag exportieren">📆</button></td>` +
+          `<td class="tf-actions-cell" data-actions-index="${index}"></td>` +
+          '</tr>').join('');
+      }).join('');
+      return `<section class="tf-listday${weekend ? ' tf-day--weekend' : ''}" aria-label="${formatDayLong(day)}">` +
+        sheet +
+        '<div class="tf-tablecard tf-listday__card"><div class="tf-scroll"><table class="tf-booktable">' +
+        `<caption class="tf-sr-only">${formatDayLong(day)}</caption>` +
+        tableHead + `<tbody>${slotRows}</tbody></table></div></div>` +
+        '</section>';
+    }).join('');
+
+    target.innerHTML = `<div class="tf-listdays">${dayBlocks}</div>`;
+
+    // ---- Eintraege ohne gueltige Buchung ----------------------------------
+    const unbookedTarget = document.getElementById('tf-unbooked');
+    if (unbookedTarget && unbooked.length > 0) {
+      unbookedTarget.innerHTML =
+        '<div class="tf-alert tf-alert--warn" style="margin-top:1rem"><span class="tf-alert__icon">⚠</span><div>' +
+        `<strong>${unbooked.length} ${unbooked.length === 1 ? 'Eintrag' : 'Einträge'} ohne Termin</strong> ` +
+        '(z. B. aus einer älteren Version der Vorlage):' +
+        '<ul class="tf-unbooked-list">' +
+        unbooked.map((index) => `<li>${nameCell(index)}${noteCell(index)}` +
+          `<span class="tf-actions-cell" data-actions-index="${index}"></span></li>`).join('') +
+        '</ul></div></div>';
+    }
+
+    // Echte Knoten fuer Name und Aktionsmenue einhaengen.
+    root.querySelectorAll('[data-user-index]').forEach((cell) => {
+      const entry = entries[Number(cell.dataset.userIndex)];
+      if (entry && entry.userEl) cell.appendChild(entry.userEl);
+    });
+    root.querySelectorAll('[data-actions-index]').forEach((cell) => {
+      const entry = entries[Number(cell.dataset.actionsIndex)];
+      if (entry && entry.actionsEl) cell.appendChild(entry.actionsEl);
+    });
+
+    // ---- Legende ------------------------------------------------------------
+    const legendTarget = document.getElementById('tf-legend');
+    if (legendTarget) {
+      legendTarget.innerHTML = '<div class="tf-legend">' +
+        '<span class="tf-chip tf-chip--free">frei</span>' +
+        (CAPACITY > 1 ? '<span class="tf-chip tf-chip--partial">teilweise belegt</span>' : '') +
+        `<span class="tf-chip tf-chip--booked">${CAPACITY > 1 ? 'voll' : 'gebucht'}</span>` +
+        `<span class="tf-chip tf-chip--double">⚠ ${CAPACITY > 1 ? 'überbucht' : 'doppelt gebucht'}</span>` +
+        '</div>';
+    }
+
+    bindModals();
+  };
+
+  // ---- Druckansicht -------------------------------------------------------
+  // Erzeugt ein eigenes, schlichtes Dokument (A4) in einem neuen Fenster, damit
+  // weder Moodle-Navigation noch Buttons mitgedruckt werden. Alle Inhalte aus
+  // Nutzereingaben werden maskiert.
+  // Vorbelegung der Ueberschrift: zuletzt beim Drucken eingegebener Text, sonst
+  // die im Editor festgelegte Ueberschrift, sonst der Name der Aktivitaet.
+  // Ueberschriften aus Seitenleisten (z. B. "Bloecke") werden uebergangen.
+  const titleKey = `tfPrintTitle:${idParam ? idParam[1] : ''}`;
+  const detectActivityName = () => {
+    const selectors = ['#region-main .activity-header h2', '#region-main h2',
+      '.page-header-headings h1', '#page-header h1', '#region-main h1'];
+    const sidebar = /^(bl\u00f6cke|blocks|navigation|kursindex|course index|men\u00fc|menu)$/i;
+    for (const sel of selectors) {
+      for (const el of document.querySelectorAll(sel)) {
+        if (el.closest('.drawer, .block, [data-region="blocks-column"], [data-region="drawer"], .tf-app')) continue;
+        const text = el.textContent.replace(/\s+/g, ' ').trim();
+        if (text && !sidebar.test(text)) return text;
+      }
+    }
+    return String(document.title || '').split('|')[0].trim();
+  };
+  const pageTitle = () => {
+    let stored = '';
+    try { stored = localStorage.getItem(titleKey) || ''; } catch (e) { stored = ''; }
+    return stored || String(CONFIG.printTitle || '').trim() || detectActivityName() || 'Terminbuchung';
+  };
+
+  const buildPrintDocument = (opts) => {
+    const { allSlots, bookingsBySlot, offeredSet, offeredKnown } = lastView;
+    const noteText = (entry) => (entry.noteEl ? entry.noteEl.textContent.replace(/\s+/g, ' ').trim() : '');
+    const cols = 2 + (opts.notes ? 1 : 0) + (opts.check ? 1 : 0);
+
+    const dayGroups = new Map();
+    for (const dt of allSlots) {
+      const booked = bookingsBySlot.get(dt) || [];
+      if (booked.length === 0 && !opts.free) continue;
+      if (offeredKnown && !offeredSet.has(dt) && booked.length === 0) continue;
+      const day = dt.split('T')[0];
+      if (!dayGroups.has(day)) dayGroups.set(day, []);
+      dayGroups.get(day).push(dt);
+    }
+
+    const body = [...dayGroups.keys()].sort().map((day) => {
+      const rows = dayGroups.get(day).map((dt) => {
+        const time = isAllDay(dt) ? ALL_DAY_LABEL : `${timeTextOf(dt)}`;
+        const booked = bookingsBySlot.get(dt) || [];
+        const lines = booked.map((index) => {
+          const entry = entries[index];
+          const names = [entry.userName, ...(opts.names ? entry.names : [])].filter(Boolean);
+          return { who: names.join(', '), note: noteText(entry) };
+        });
+        // Freie Plaetze als leere Zeilen, z. B. fuer Nachtraege von Hand.
+        if (opts.free) {
+          for (let i = booked.length; i < CAPACITY; i++) lines.push({ who: '', note: '', empty: true });
+        }
+        return lines.map((line, pos) => '<tr' + (pos === 0 ? ' class="first"' : '') + '>' +
+          `<td class="time">${pos === 0 ? escapeHtml(time) : ''}</td>` +
+          `<td class="${line.empty ? 'empty' : ''}">${line.empty ? 'frei' : escapeHtml(line.who)}</td>` +
+          (opts.notes ? `<td>${escapeHtml(line.note)}</td>` : '') +
+          (opts.check ? '<td class="check"><span class="box"></span></td>' : '') +
+          '</tr>').join('');
+      }).join('');
+      return `<tr class="day"><th colspan="${cols}">${escapeHtml(formatDayLong(day))}</th></tr>${rows}`;
+    }).join('');
+
+    const printed = new Date();
+    const stampText = `Stand: ${String(printed.getDate()).padStart(2, '0')}.${String(printed.getMonth() + 1).padStart(2, '0')}.` +
+      `${printed.getFullYear()}, ${String(printed.getHours()).padStart(2, '0')}:${String(printed.getMinutes()).padStart(2, '0')} Uhr`;
+
+    return '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">' +
+      `<title>${escapeHtml(opts.title)}</title><style>` +
+      '@page{size:A4;margin:15mm}' +
+      'body{font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#000;margin:0}' +
+      'h1{font-size:16pt;margin:0 0 2mm}.sub{font-size:9pt;color:#444;margin:0 0 5mm}' +
+      '*{box-sizing:border-box}table{width:calc(100% - 1mm);border-collapse:collapse;table-layout:fixed}' +
+      'th,td{overflow-wrap:anywhere}' +
+      'th,td{border:1px solid #888;padding:2mm 2.5mm;text-align:left;vertical-align:top}' +
+      'thead th{background:#e6e6e6;font-size:10pt}' +
+      'tr.day th{background:#f2f2f2;font-size:11pt;border-top:2px solid #000}' +
+      'tr.first td{border-top:1.5px solid #000}' +
+      'th.c-time{width:27mm}th.c-check{width:26mm}td.time{white-space:nowrap;font-weight:bold}' +
+      'td.empty{color:#999;font-style:italic}' +
+      'td.check{width:16mm;text-align:center}.box{display:inline-block;width:4mm;height:4mm;border:1px solid #000}' +
+      'tr{page-break-inside:avoid}thead{display:table-header-group}' +
+      '.hint{font-size:9pt;color:#444;margin:0 0 4mm}' +
+      '@media screen{body{margin:20px auto;max-width:180mm}}' +
+      '@media print{.hint{display:none}}' +
+      '</style></head><body>' +
+      '<p class="hint">Diese Seite wird automatisch zum Drucken geöffnet. Im Druckdialog lässt sie sich auch als PDF speichern.</p>' +
+      `<h1>${escapeHtml(opts.title)}</h1>` +
+      `<p class="sub">${escapeHtml(stampText)}${CAPACITY > 1 ? ` · ${CAPACITY} Plätze je Termin` : ''}</p>` +
+      '<table><thead><tr><th class="c-time">Uhrzeit</th><th>Name</th>' +
+      (opts.notes ? `<th>${escapeHtml(NOTE_LABEL)}</th>` : '') +
+      (opts.check ? `<th class="c-check">${escapeHtml(opts.checkLabel)}</th>` : '') +
+      `</tr></thead><tbody>${body || `<tr><td colspan="${cols}">Keine Buchungen vorhanden.</td></tr>`}</tbody></table>` +
+      '<script>window.addEventListener("load",function(){setTimeout(function(){window.print();},300);});<\/script>' +
+      '</body></html>';
+  };
+
+  let printModal = null;
+  const openPrintDialog = () => {
+    if (!lastView) return;
+    if (!printModal) {
+      printModal = createModal(
+        '<div class="tf-modal__head">' +
+        '<h5 class="tf-modal__title">Druckansicht</h5>' +
+        '<button type="button" class="tf-modal__close" data-tf-dismiss aria-label="Schließen">×</button>' +
+        '</div>' +
+        '<div class="tf-modal__body">' +
+        '<div class="tf-field"><label for="tf-print-title">Überschrift der Druckansicht</label>' +
+        '<input type="text" id="tf-print-title" maxlength="120" placeholder="z.\u00A0B. Expo-Präsentationen am 3. Dezember"></div>' +
+        '<label class="tf-check"><input type="checkbox" id="tf-print-free" checked> Freie Termine und Plätze als leere Zeilen</label>' +
+        '<label class="tf-check"><input type="checkbox" id="tf-print-names" checked> Weitere Namen mitdrucken</label>' +
+        `<label class="tf-check"><input type="checkbox" id="tf-print-notes" checked> Spalte „${escapeHtml(NOTE_LABEL)}“</label>` +
+        '<label class="tf-check"><input type="checkbox" id="tf-print-check" checked> Abhakspalte</label>' +
+        '<div class="tf-field" style="margin-top:8px"><label for="tf-print-checklabel">Überschrift der Abhakspalte</label>' +
+        '<input type="text" id="tf-print-checklabel" value="anwesend"></div>' +
+        '<p class="tf-print-msg" id="tf-print-msg" hidden></p>' +
+        '</div>' +
+        '<div class="tf-modal__foot">' +
+        '<button type="button" class="tf-btn" data-tf-dismiss>Abbrechen</button>' +
+        '<button type="button" class="tf-btn tf-btn--primary" id="tf-print-go">🖨 Drucken</button>' +
+        '</div>'
+      );
+      document.getElementById('tf-print-go').addEventListener('click', () => {
+        const val = (id) => document.getElementById(id);
+        // Eingegebene Ueberschrift fuer den naechsten Ausdruck merken.
+        try { localStorage.setItem(titleKey, val('tf-print-title').value.trim()); } catch (e) { /* egal */ }
+        const html = buildPrintDocument({
+          title: val('tf-print-title').value.trim() || 'Terminbuchung',
+          free: val('tf-print-free').checked,
+          names: val('tf-print-names').checked,
+          notes: val('tf-print-notes').checked,
+          check: val('tf-print-check').checked,
+          checkLabel: val('tf-print-checklabel').value.trim() || 'anwesend'
+        });
+        const win = window.open('', '_blank');
+        const msg = val('tf-print-msg');
+        if (!win) {
+          msg.hidden = false;
+          msg.textContent = 'Der Browser hat das neue Fenster blockiert. Bitte Pop-ups für diese Seite erlauben und erneut versuchen.';
+          return;
+        }
+        msg.hidden = true;
+        win.document.open();
+        win.document.write(html);
+        win.document.close();
+        printModal.close();
+      });
+    }
+    document.getElementById('tf-print-title').value = pageTitle();
+    printModal.open();
+    window.setTimeout(() => {
+      const field = document.getElementById('tf-print-title');
+      if (field) { field.focus(); field.select(); }
+    }, 50);
+  };
+
+  root.addEventListener('click', (event) => {
+    if (event.target.closest('#tf-print-btn')) openPrintDialog();
+  });
+
+  // ---- Eigene Modal-Steuerung ---------------------------------------------
+  // Moodle liefert Bootstraps JS-Bundle nicht aus, daher ein schlankes Modal
+  // mit Fokus-Rueckgabe und Escape-Taste.
+  function createModal(html) {
+    const el = document.createElement('div');
+    el.className = 'tf-app tf-modal';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.innerHTML = '<div class="tf-modal__backdrop" data-tf-dismiss></div>' +
+      `<div class="tf-modal__dialog">${html}</div>`;
+    document.body.appendChild(el);
+
+    let lastFocused = null;
+    const close = () => {
+      el.classList.remove('is-open');
+      document.removeEventListener('keydown', onKey);
+      if (lastFocused && lastFocused.focus) lastFocused.focus();
+    };
+    const onKey = (event) => { if (event.key === 'Escape') close(); };
+    const open = () => {
+      lastFocused = document.activeElement;
+      el.classList.add('is-open');
+      document.addEventListener('keydown', onKey);
+    };
+    el.querySelectorAll('[data-tf-dismiss]').forEach((node) => node.addEventListener('click', close));
+    return { el, open, close };
+  }
+
+  function bindModals() {
+    // ---- iCal-Export ------------------------------------------------------
+    const icalModal = createModal(
+      '<div class="tf-modal__head">' +
+      '<h5 class="tf-modal__title">Termin zum Kalender hinzuf\u00fcgen</h5>' +
+      '<button type="button" class="tf-modal__close" data-tf-dismiss aria-label="Schlie\u00dfen">\u00d7</button>' +
+      '</div>' +
+      '<div class="tf-modal__body">' +
+      '<div class="tf-modal__meta"><strong>Datum:</strong> <span id="tf-ical-date"></span><br>' +
+      '<strong>Uhrzeit:</strong> <span id="tf-ical-time"></span></div>' +
+      '<div class="tf-field"><label for="tf-ical-title">Titel des Termins</label>' +
+      '<input type="text" id="tf-ical-title"></div>' +
+      '<div class="tf-field" id="tf-ical-duration-group"><label for="tf-ical-duration">Dauer (Minuten)</label>' +
+      '<input type="number" id="tf-ical-duration" value="10" min="5" step="5"></div>' +
+      '<div class="tf-field"><label for="tf-ical-location">Ort</label>' +
+      '<input type="text" id="tf-ical-location" placeholder="z.\u00A0B. Raum 204"></div>' +
+      '</div>' +
+      '<div class="tf-modal__foot">' +
+      '<button type="button" class="tf-btn" data-tf-dismiss>Abbrechen</button>' +
+      '<button type="button" class="tf-btn tf-btn--primary" id="tf-ical-export">\uD83D\uDCC5 iCal exportieren</button>' +
+      '</div>'
+    );
+
+    const dateEl        = document.getElementById('tf-ical-date');
+    const timeEl        = document.getElementById('tf-ical-time');
+    const titleInput    = document.getElementById('tf-ical-title');
+    const durationInput = document.getElementById('tf-ical-duration');
+    const durationGroup = document.getElementById('tf-ical-duration-group');
+    const locationInput = document.getElementById('tf-ical-location');
+    const exportBtn     = document.getElementById('tf-ical-export');
+
+    let activeDateTime = null;
+
+    const pad = (n) => String(n).padStart(2, '0');
+    const toIcsDate = (isoDay) => isoDay.replace(/-/g, '');
+    const escapeIcsText = (value) => String(value)
+      .replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+    const addOneDay = (isoDay) => {
+      const [y, m, d] = isoDay.split('-').map(Number);
+      const date = new Date(Date.UTC(y, m - 1, d));
+      date.setUTCDate(date.getUTCDate() + 1);
+      return `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}`;
+    };
+
+    target.querySelectorAll('.tf-ical-btn').forEach((button) => {
+      button.addEventListener('click', () => {
+        activeDateTime = button.dataset.datetime;
+        const entry = entries[Number(button.dataset.nameIndex)];
+        const day = activeDateTime.split('T')[0];
+        dateEl.textContent = formatDay(day);
+        if (isAllDay(activeDateTime)) {
+          timeEl.textContent = ALL_DAY_LABEL;
+          durationGroup.hidden = true;
+        } else {
+          timeEl.textContent = `${timeTextOf(activeDateTime)} Uhr`;
+          durationGroup.hidden = false;
+          const span = durationOf(activeDateTime);
+          if (span) durationInput.value = String(span);
+        }
+        titleInput.value = entry && entry.userName
+          ? `Termin: ${[entry.userName, ...entry.names].join(', ')}` : 'Termin';
+        locationInput.value = '';
+        icalModal.open();
+        window.setTimeout(() => titleInput.focus(), 50);
+      });
+    });
+
+    exportBtn.addEventListener('click', () => {
+      if (!activeDateTime) return;
+      const title    = titleInput.value.trim() || 'Termin';
+      const location = locationInput.value.trim();
+      const day      = activeDateTime.split('T')[0];
+
+      let dtStartLine;
+      let dtEndLine;
+      if (isAllDay(activeDateTime)) {
+        dtStartLine = `DTSTART;VALUE=DATE:${toIcsDate(day)}`;
+        dtEndLine   = `DTEND;VALUE=DATE:${addOneDay(day)}`;
+      } else {
+        const startTime = startTimeOf(activeDateTime);
+        const [hh, mm] = startTime.split(':').map(Number);
+        const minutes  = Math.max(5, parseInt(durationInput.value, 10) || durationOf(activeDateTime) || 10);
+        const start    = new Date(`${day}T${startTime}:00`);
+        const end      = new Date(start.getTime() + minutes * 60000);
+        const endDay   = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`;
+        dtStartLine = `DTSTART:${toIcsDate(day)}T${pad(hh)}${pad(mm)}00`;
+        dtEndLine   = `DTEND:${toIcsDate(endDay)}T${pad(end.getHours())}${pad(end.getMinutes())}00`;
+      }
+
+      const now = new Date();
+      const dtStamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}` +
+        `T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
+      const uid = (window.crypto && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(16).slice(2)}`) + '@terminbuchung';
+
+      const lines = [
+        'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Terminbuchung//DE', 'CALSCALE:GREGORIAN',
+        'BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${dtStamp}`, dtStartLine, dtEndLine,
+        `SUMMARY:${escapeIcsText(title)}`
+      ];
+      if (location) lines.push(`LOCATION:${escapeIcsText(location)}`);
+      lines.push('END:VEVENT', 'END:VCALENDAR');
+
+      const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+      const url  = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `Termin_${toIcsDate(day)}${isAllDay(activeDateTime) ? '' : '_' + startTimeOf(activeDateTime).replace(':', '')}.ics`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      icalModal.close();
+    });
+
+    // ---- Notiz-Modal ------------------------------------------------------
+    const noteModal = createModal(
+      '<div class="tf-modal__head">' +
+      '<h5 class="tf-modal__title">Notiz</h5>' +
+      '<button type="button" class="tf-modal__close" data-tf-dismiss aria-label="Schlie\u00dfen">\u00d7</button>' +
+      '</div>' +
+      '<div class="tf-modal__body" id="tf-note-modal-body"></div>' +
+      '<div class="tf-modal__foot">' +
+      '<button type="button" class="tf-btn" data-tf-dismiss>Schlie\u00dfen</button>' +
+      '</div>'
+    );
+    const noteBody = document.getElementById('tf-note-modal-body');
+
+    root.querySelectorAll('.tf-note-btn').forEach((button) => {
+      button.addEventListener('click', () => {
+        const entry = entries[Number(button.dataset.noteIndex)];
+        if (!entry || !noteBody) return;
+        noteBody.replaceChildren();
+        if (entry.noteEl) noteBody.appendChild(entry.noteEl.cloneNode(true));
+        noteModal.open();
+      });
+    });
+  }
+
+  // ---- Start --------------------------------------------------------------
+  const fallbackSlots = () => {
+    const set = new Set();
+    entries.forEach((entry) => entry.slots.forEach((s) => set.add(s)));
+    return [...set].sort();
+  };
+
+  target.innerHTML = '<div class="tf-empty">Belegung wird geladen \u2026</div>';
+  loadOfferedSlots()
+    .then((slots) => render(slots, true))
+    .catch(() => {
+      const slots = fallbackSlots();
+      render(slots, slots.length > 0);
+    });
+})();
+</script>

@@ -1,0 +1,31 @@
+<script>
+// Einmal pro Sitzung auf 1000 Eintraege pro Seite umstellen, damit die
+// Uebersicht immer alle Buchungen enthaelt. Das Flag wird VOR dem Reload
+// gesetzt - sonst laeuft der Code in einer Endlosschleife.
+(() => {
+  'use strict';
+  if (typeof sessionStorage === 'undefined') return;
+  if (sessionStorage.getItem('tfPerPageReload') !== null) return;
+  const params = new URLSearchParams(location.search);
+  if (params.get('perpage') === '1000') {
+    sessionStorage.setItem('tfPerPageReload', '1');
+    return;
+  }
+  params.set('perpage', '1000');
+  sessionStorage.setItem('tfPerPageReload', '1');
+  window.location.replace(`${location.pathname}?${params}`);
+})();
+</script>
+
+<div class="tf-app tf-list">
+
+  <h3 class="tf-list__title">Buchungs&uuml;bersicht</h3>
+  <p class="tf-list__lead">Alle Termine mit ihrer Belegung. &Uuml;ber das Kalendersymbol l&auml;sst sich ein gebuchter Termin als Kalendereintrag exportieren.</p>
+
+  <div id="tf-hero"></div>
+  <div id="tf-toolbar" class="tf-toolbar"></div>
+  <div id="tf-list-table"></div>
+  <div id="tf-legend"></div>
+  <div id="tf-unbooked"></div>
+
+  <div id="tf-entries" class="tf-hidden">

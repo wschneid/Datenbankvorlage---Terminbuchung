@@ -1,0 +1,566 @@
+<div class="tf-app tf-add">
+
+  <div id="tf-source" class="tf-hidden">[[events]]</div>
+  <div id="tf-json-source" class="tf-hidden">[[json]]</div>
+
+  <div class="tf-panel">
+    <div class="tf-panel__bar">Terminbuchung</div>
+    <div class="tf-panel__body">
+
+      <div class="tf-panel__head">
+        <div>
+          <p class="tf-card-title">Deinen Termin buchen</p>
+          <p class="tf-subtitle">W&auml;hle genau einen freien Termin aus. Bereits vergebene Termine sind ausgegraut und nicht w&auml;hlbar.</p>
+          <p class="tf-deadline" id="tf-deadline" hidden></p>
+        </div>
+        <div class="tf-progress" id="tf-progress" hidden>
+          <span class="tf-progress__label"><span id="tf-progress-free">0</span> von <span id="tf-progress-total">0</span> <span id="tf-progress-unit">Terminen</span> frei</span>
+          <div class="tf-progress__track"><div class="tf-progress__bar" id="tf-progress-bar"></div></div>
+        </div>
+      </div>
+
+      <div id="tf-status" aria-live="polite"></div>
+      <div id="tf-add-body"></div>
+
+      <div class="tf-names" id="tf-names" hidden>
+        <span class="tf-label" id="tf-names-label">Weitere Personen</span>
+        <p class="tf-subtitle" id="tf-names-hint"></p>
+        <div class="tf-names__list" id="tf-names-list"></div>
+        <button type="button" class="tf-btn tf-btn--sm" id="tf-names-add">+ Person hinzuf&uuml;gen</button>
+      </div>
+
+      <div class="tf-notefield">
+        <span class="tf-label">[[note#description]]</span>
+        [[note]]
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // Einstellungen - werden vom Termin-Editor beim Erzeugen des Presets gesetzt.
+  // capacity: Plaetze je Termin; deadline: Buchungsschluss (JJJJ-MM-TTTHH:MM, Ortszeit)
+  // extraNames: weitere Namen (z. B. Gruppenmitglieder) eintragbar
+  // minNames / maxNames: Anzahl weiterer Namen, label / hint: Beschriftung
+  const CONFIG = Object.assign({
+    capacity: 1, deadline: '',
+    extraNames: false, minNames: 0, maxNames: 5,
+    label: 'Weitere Personen', hint: '', noteLabel: 'Notiz'
+  }, /*TF-CONFIG*/{"capacity":1,"deadline":"","extraNames":false,"minNames":0,"maxNames":4,"label":"Weitere Gruppenmitglieder","hint":"","noteLabel":"Notiz","printTitle":""}/*/TF-CONFIG*/);
+  const CAPACITY = Math.max(1, Math.round(Number(CONFIG.capacity)) || 1);
+  const NAME_MAX_LENGTH = 80;
+
+  const DATE_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d(-([01]\d|2[0-3]):[0-5]\d)?$/;
+  const ALL_DAY_PATTERN   = /^\d{4}-\d{2}-\d{2}$/;
+  const ALL_DAY_LABEL     = 'ganztägig';
+  const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  const MONTHS   = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun',
+                    'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+
+  const isValidDate = (value) => DATE_TIME_PATTERN.test(value) || ALL_DAY_PATTERN.test(value);
+  const isAllDay    = (dateTime) => !dateTime.includes('T');
+
+  // Ein Termin ist entweder ganztaegig (ohne T), ein Startzeitpunkt
+  // (…THH:MM) oder ein Zeitraum (…THH:MM-HH:MM).
+  const startTimeOf = (dateTime) => dateTime.split('T')[1].split('-')[0];
+  const endTimeOf   = (dateTime) => dateTime.split('T')[1].split('-')[1] || null;
+  const timeTextOf  = (dateTime) => {
+    const end = endTimeOf(dateTime);
+    return end ? `${startTimeOf(dateTime)}–${end}` : startTimeOf(dateTime);
+  };
+
+  const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+
+  const dayParts = (isoDay) => {
+    const [year, month, day] = isoDay.split('-').map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    const dow = date.getUTCDay();
+    return {
+      dow: WEEKDAYS[dow],
+      num: String(day).padStart(2, '0'),
+      mon: MONTHS[month - 1],
+      year: String(year),
+      weekend: dow === 0 || dow === 6
+    };
+  };
+
+  const longLabelOf = (dateTime) => {
+    const day = dateTime.split('T')[0];
+    const [year, month, d] = day.split('-');
+    const p = dayParts(day);
+    return isAllDay(dateTime)
+      ? `${p.dow}, ${d}.${month}.${year} (${ALL_DAY_LABEL})`
+      : `${p.dow}, ${d}.${month}.${year}, ${timeTextOf(dateTime)} Uhr`;
+  };
+
+  // Inhalt des JSON-Feldes: {"booking": "...", "names": [...], "slots": [...]}
+  const parseData = (text) => {
+    try {
+      const data = JSON.parse(String(text || '').trim() || '{}') || {};
+      return {
+        booking: typeof data.booking === 'string' && isValidDate(data.booking) ? data.booking : null,
+        names: Array.isArray(data.names)
+          ? data.names.filter((n) => typeof n === 'string' && n.trim()).map((n) => n.trim().slice(0, NAME_MAX_LENGTH))
+          : []
+      };
+    } catch (parseError) {
+      return { booking: null, names: [] };
+    }
+  };
+  const bookingOf = (text) => parseData(text).booking;
+
+  const container    = document.getElementById('tf-add-body');
+  const statusBox    = document.getElementById('tf-status');
+  const sourceSelect = document.querySelector('#tf-source select');
+  const jsonInput    = document.querySelector('#tf-json-source input, #tf-json-source textarea');
+
+  if (!container) return;
+
+  if (!sourceSelect || !jsonInput) {
+    container.innerHTML = '<div class="tf-alert tf-alert--danger"><span class="tf-alert__icon">⚠</span>' +
+      '<div><strong>Terminbuchung:</strong> Die erwarteten Felder wurden nicht gefunden. ' +
+      'Bitte prüfen, ob die Felder <code>events</code> und <code>json</code> existieren.</div></div>';
+    return;
+  }
+
+  const showStatus = (type, html) => {
+    if (!statusBox) return;
+    if (!type) { statusBox.innerHTML = ''; return; }
+    const icon = type === 'info' ? 'ℹ' : '⚠';
+    statusBox.innerHTML = `<div class="tf-alert tf-alert--${type}"><span class="tf-alert__icon">${icon}</span><div>${html}</div></div>`;
+  };
+
+  // ---- Terminliste aus dem versteckten Auswahlfeld lesen -------------------
+  const dateList = [];
+  const invalidEntries = [];
+  const duplicateEntries = [];
+  const seen = new Set();
+
+  for (const option of sourceSelect.options) {
+    const value = (option.value || '').trim();
+    if (!value) continue;
+    if (!isValidDate(value)) { invalidEntries.push(value); continue; }
+    if (seen.has(value))     { duplicateEntries.push(value); continue; }
+    seen.add(value);
+    dateList.push(value);
+  }
+  dateList.sort();
+
+  let warningHtml = '';
+  if (invalidEntries.length > 0 || duplicateEntries.length > 0) {
+    warningHtml += '<div class="tf-alert tf-alert--warn"><span class="tf-alert__icon">⚠</span><div>';
+    if (invalidEntries.length > 0) {
+      const items = invalidEntries.map((v) => `<code>${escapeHtml(v)}</code>`).join(', ');
+      warningHtml += `<div>Folgende Einträge im Feld „Termine“ haben ein ungültiges Format ` +
+        `und werden nicht angezeigt (erlaubt: <code>JJJJ-MM-TT` + `T` + `HH:MM</code>, ` +
+        `<code>JJJJ-MM-TT` + `T` + `HH:MM-HH:MM</code> oder <code>JJJJ-MM-TT</code>): ${items}</div>`;
+    }
+    if (duplicateEntries.length > 0) {
+      const items = duplicateEntries.map((v) => `<code>${escapeHtml(v)}</code>`).join(', ');
+      warningHtml += `<div${invalidEntries.length > 0 ? ' style="margin-top:.5rem"' : ''}>` +
+        `Folgender Termin ist mehrfach eingetragen und wird nur einmal angezeigt: ${items}</div>`;
+    }
+    warningHtml += '</div></div>';
+  }
+
+  if (dateList.length === 0) {
+    container.innerHTML = warningHtml +
+      '<div class="tf-empty">Es sind noch keine Termine hinterlegt.<br>' +
+      'Der Organisator pflegt sie in den Optionen des Feldes „events“.</div>';
+    return;
+  }
+
+  // ---- Kontext: Datenbank-ID und ggf. bearbeiteter Eintrag -----------------
+  const form = jsonInput.closest('form');
+  const params = new URLSearchParams(window.location.search);
+  const hiddenValue = (name) => {
+    const el = form ? form.querySelector(`input[type="hidden"][name="${name}"]`) : null;
+    return el ? el.value : '';
+  };
+  const dataId     = params.get('d') || hiddenValue('d');
+  const cmId       = params.get('id') || '';
+  const ownEntryId = params.get('rid') || hiddenValue('rid') || '';
+
+  const ownData = parseData(jsonInput.value);
+  const ownBooking = ownData.booking;
+
+  // ---- Oberflaeche aufbauen ------------------------------------------------
+  const dayGroups = new Map();
+  for (const dateTime of dateList) {
+    const day = dateTime.split('T')[0];
+    if (!dayGroups.has(day)) dayGroups.set(day, []);
+    dayGroups.get(day).push(dateTime);
+  }
+
+  const dayCards = [...dayGroups.keys()].sort().map((day) => {
+    const parts = dayParts(day);
+    const slots = dayGroups.get(day).map((dateTime) => {
+      const slotId = dateTime.replace(/[^0-9]/g, '');
+      const inputId = `tf_book_${slotId}`;
+      const checked = ownBooking === dateTime ? ' checked' : '';
+      const timeLabel = isAllDay(dateTime)
+        ? `<span class="tf-allday">${ALL_DAY_LABEL}</span>`
+        : `${timeTextOf(dateTime)}<span style="opacity:.55;font-weight:500"> Uhr</span>`;
+
+      // Radio-Gruppe: es kann immer nur genau ein Termin ausgewaehlt sein.
+      // Der name wird von Moodle beim Speichern ignoriert; gespeichert wird
+      // ausschliesslich das versteckte JSON-Feld.
+      return `<div class="tf-slot" data-datetime="${dateTime}">` +
+        `<span class="tf-slot__time">${timeLabel}<span class="tf-slot__places"></span></span>` +
+        `<input type="radio" name="tf_booking_choice" class="tf-seg__input tf-book__input" autocomplete="off" ` +
+        `id="${inputId}" value="${dateTime}"${checked}>` +
+        `<label class="tf-book" for="${inputId}"><span class="tf-book__txt">Buchen</span></label>` +
+        `</div>`;
+    }).join('');
+
+    return `<div class="tf-day${parts.weekend ? ' tf-day--weekend' : ''}">` +
+      `<div class="tf-day__date" aria-hidden="true">` +
+      `<span class="tf-day__mon">${parts.mon} ${parts.year}</span>` +
+      `<span class="tf-day__num">${parts.num}</span>` +
+      `<span class="tf-day__dow">${parts.dow}</span>` +
+      `</div>` +
+      `<div class="tf-day__slots">${slots}</div>` +
+      `</div>`;
+  }).join('');
+
+  let ownMissingHtml = '';
+  if (ownBooking && !dateList.includes(ownBooking)) {
+    ownMissingHtml = '<div class="tf-alert tf-alert--warn"><span class="tf-alert__icon">⚠</span><div>' +
+      `Dein bisher gebuchter Termin <strong>${escapeHtml(longLabelOf(ownBooking))}</strong> wird nicht mehr angeboten. ` +
+      'Bitte wähle einen neuen Termin.</div></div>';
+  }
+
+  container.innerHTML = warningHtml + ownMissingHtml + `<div class="tf-days">${dayCards}</div>`;
+
+  const radios = [...container.querySelectorAll('.tf-book__input')];
+  const labelFor = new Map(radios.map((r) => [r, container.querySelector(`label[for="${r.id}"]`)]));
+
+  const progressWrap  = document.getElementById('tf-progress');
+  const progressBar   = document.getElementById('tf-progress-bar');
+  const progressFree  = document.getElementById('tf-progress-free');
+  const progressTotal = document.getElementById('tf-progress-total');
+
+  // Belegung je Termin: Anzahl der Buchungen anderer Personen.
+  let takenCounts = new Map();
+  let bookingsKnown = false;
+  const bookedCount = (dt) => takenCounts.get(dt) || 0;
+  const freePlaces = (dt) => Math.max(0, CAPACITY - bookedCount(dt));
+  const isFull = (dt) => freePlaces(dt) === 0;
+
+  // ---- Buchungsschluss -----------------------------------------------------
+  // Weiche Sperre im Browser. Lehrer, die in der Uebersicht die Aktionsmenues
+  // mehrerer Eintraege sehen, werden dort als Verwalter erkannt und duerfen
+  // auch nach Buchungsschluss noch buchen (z. B. fuer Nachzuegler).
+  const WEEKDAYS_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+  const deadlineDate = (() => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(String(CONFIG.deadline || ''));
+    return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : null;
+  })();
+  const deadlineText = deadlineDate
+    ? `${WEEKDAYS_LONG[deadlineDate.getDay()]}, ${String(deadlineDate.getDate()).padStart(2, '0')}.` +
+      `${String(deadlineDate.getMonth() + 1).padStart(2, '0')}.${deadlineDate.getFullYear()}, ` +
+      `${String(deadlineDate.getHours()).padStart(2, '0')}:${String(deadlineDate.getMinutes()).padStart(2, '0')} Uhr`
+    : '';
+  const isManager = (() => {
+    try { return localStorage.getItem(`tfManager:${dataId || cmId}`) === '1'; } catch (e) { return false; }
+  })();
+  const isClosed = () => !!deadlineDate && Date.now() > deadlineDate.getTime();
+  const isLocked = () => isClosed() && !isManager;
+
+  const deadlineEl = document.getElementById('tf-deadline');
+  const renderDeadline = () => {
+    if (!deadlineEl || !deadlineDate) return;
+    deadlineEl.hidden = false;
+    deadlineEl.classList.toggle('is-closed', isClosed());
+    deadlineEl.textContent = isClosed()
+      ? (isManager
+        ? `Buchungsschluss war ${deadlineText}. Als Verwalter kannst du trotzdem buchen.`
+        : `Buchungsschluss war ${deadlineText}. Buchungen und \u00c4nderungen sind nicht mehr m\u00f6glich.`)
+      : `Buchung m\u00f6glich bis ${deadlineText}.`;
+  };
+
+  const selectedSlot = () => {
+    const r = radios.find((radio) => radio.checked && !isFull(radio.value));
+    return r ? r.value : null;
+  };
+
+  // ---- Weitere Namen (Gruppentermine) ---------------------------------------
+  // Die Eingabefelder haben bewusst kein name-Attribut: Moodle speichert nur
+  // das versteckte JSON-Feld, die Namen landen dort im Array "names".
+  const namesBox  = document.getElementById('tf-names');
+  const namesList = document.getElementById('tf-names-list');
+  const namesAdd  = document.getElementById('tf-names-add');
+  const maxNames  = Math.max(1, Number(CONFIG.maxNames) || 1);
+  const minNames  = Math.min(maxNames, Math.max(0, Number(CONFIG.minNames) || 0));
+
+  const nameInputs = () => (namesList ? [...namesList.querySelectorAll('.tf-names__input')] : []);
+  const currentNames = () => CONFIG.extraNames
+    ? nameInputs().map((i) => i.value.trim().slice(0, NAME_MAX_LENGTH)).filter(Boolean)
+    : [];
+
+  const syncJson = () => {
+    const booking = selectedSlot();
+    const names = currentNames();
+    jsonInput.value = booking ? JSON.stringify(names.length ? { booking, names, slots: dateList } : { booking, slots: dateList }) : '';
+  };
+
+  const updateNamesButton = () => {
+    if (namesAdd) namesAdd.hidden = nameInputs().length >= maxNames;
+  };
+
+  const addNameRow = (value) => {
+    if (!namesList || nameInputs().length >= maxNames) return null;
+    const row = document.createElement('div');
+    row.className = 'tf-names__row';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'tf-names__input';
+    input.maxLength = NAME_MAX_LENGTH;
+    input.autocomplete = 'off';
+    input.placeholder = `Name ${nameInputs().length + 1}`;
+    input.setAttribute('aria-label', `${CONFIG.label}: Name ${nameInputs().length + 1}`);
+    input.value = value || '';
+    // Enter soll nicht das Moodle-Formular abschicken, sondern eine neue Zeile anlegen.
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      const next = addNameRow('');
+      if (next) next.focus();
+    });
+    input.addEventListener('input', syncJson);
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'tf-iconbtn tf-names__del';
+    del.title = 'Name entfernen';
+    del.setAttribute('aria-label', 'Name entfernen');
+    del.textContent = '\u2715';
+    del.addEventListener('click', () => {
+      row.remove();
+      if (nameInputs().length === 0 && minNames > 0) addNameRow('');
+      updateNamesButton();
+      syncJson();
+    });
+    row.append(input, del);
+    namesList.appendChild(row);
+    updateNamesButton();
+    return input;
+  };
+
+  if (CONFIG.extraNames && namesBox) {
+    namesBox.hidden = false;
+    const labelEl = document.getElementById('tf-names-label');
+    const hintEl  = document.getElementById('tf-names-hint');
+    if (labelEl) labelEl.textContent = CONFIG.label || 'Weitere Personen';
+    if (hintEl) {
+      const rule = minNames > 0
+        ? `Mindestens ${minNames}, h\u00f6chstens ${maxNames} ${maxNames === 1 ? 'Name' : 'Namen'}.`
+        : `Optional, h\u00f6chstens ${maxNames} ${maxNames === 1 ? 'Name' : 'Namen'}.`;
+      hintEl.textContent = [CONFIG.hint, rule].filter(Boolean).join(' ');
+    }
+    ownData.names.slice(0, maxNames).forEach((n) => addNameRow(n));
+    while (nameInputs().length < Math.max(1, minNames)) addNameRow('');
+    if (namesAdd) namesAdd.addEventListener('click', () => {
+      const input = addNameRow('');
+      if (input) input.focus();
+    });
+  }
+
+  const syncVisuals = () => {
+    for (const radio of radios) {
+      const label = labelFor.get(radio);
+      const slotEl = radio.closest('.tf-slot');
+      const taken = isFull(radio.value);
+      radio.disabled = taken || isLocked();
+      if (taken) radio.checked = false;
+      const placesEl = slotEl ? slotEl.querySelector('.tf-slot__places') : null;
+      if (placesEl) {
+        placesEl.textContent = CAPACITY > 1 && bookingsKnown
+          ? ` \u00b7 ${taken ? 'ausgebucht' : `noch ${freePlaces(radio.value)} von ${CAPACITY} Pl\u00e4tzen frei`}`
+          : '';
+      }
+      if (slotEl) {
+        slotEl.classList.toggle('is-taken', taken);
+        slotEl.classList.toggle('is-selected', radio.checked);
+      }
+      if (label) {
+        label.classList.toggle('is-active', radio.checked);
+        label.classList.toggle('is-taken', taken);
+        const txt = label.querySelector('.tf-book__txt');
+        if (txt) txt.textContent = taken ? (CAPACITY > 1 ? 'ausgebucht' : 'belegt') : (radio.checked ? '✓ Dein Termin' : 'Buchen');
+        label.title = taken ? 'Dieser Termin ist bereits vergeben'
+          : (radio.checked ? 'Dein gewählter Termin' : 'Diesen Termin buchen');
+      }
+    }
+    if (progressWrap && bookingsKnown) {
+      // Bei einem Platz je Termin zaehlen Termine, sonst Plaetze.
+      const total = CAPACITY > 1 ? dateList.length * CAPACITY : dateList.length;
+      const free = CAPACITY > 1
+        ? dateList.reduce((sum, dt) => sum + freePlaces(dt), 0)
+        : dateList.filter((dt) => !isFull(dt)).length;
+      const unitEl = document.getElementById('tf-progress-unit');
+      if (unitEl) unitEl.textContent = CAPACITY > 1 ? 'Pl\u00e4tzen' : 'Terminen';
+      progressWrap.hidden = false;
+      progressTotal.textContent = String(total);
+      progressFree.textContent = String(free);
+      progressBar.style.width = `${Math.round((free / total) * 100)}%`;
+    }
+  };
+
+  const refresh = () => { syncVisuals(); syncJson(); };
+
+  radios.forEach((radio) => radio.addEventListener('change', () => {
+    showStatus(null);
+    refresh();
+  }));
+
+  // ---- Belegung aus der Listenansicht lesen --------------------------------
+  // Die Listenvorlage enthaelt alle Eintraege als versteckte Datenknoten
+  // (#tf-entries). DOMParser fuehrt keine Skripte aus, es wird also nichts
+  // umgeleitet oder doppelt initialisiert.
+  const viewUrl = (() => {
+    const url = new URL('view.php', document.baseURI || window.location.href);
+    if (dataId) url.searchParams.set('d', dataId);
+    else if (cmId) url.searchParams.set('id', cmId);
+    url.searchParams.set('perpage', '1000');
+    url.searchParams.set('search', '');
+    url.searchParams.set('advanced', '0');
+    return url.href;
+  })();
+
+  const loadTakenSlots = async () => {
+    const response = await fetch(viewUrl, { credentials: 'same-origin', cache: 'no-store' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const counts = new Map();
+    doc.querySelectorAll('#tf-entries .tf-entry').forEach((entryEl) => {
+      // Den eigenen Eintrag beim Bearbeiten nicht mitzaehlen.
+      if (ownEntryId && entryEl.dataset.entryId === ownEntryId) return;
+      const jsonEl = entryEl.querySelector('.tf-json');
+      const booking = bookingOf(jsonEl ? jsonEl.textContent : '');
+      if (booking) counts.set(booking, (counts.get(booking) || 0) + 1);
+    });
+    return counts;
+  };
+
+  const updateBookings = async ({ quiet } = {}) => {
+    const before = selectedSlot();
+    try {
+      takenCounts = await loadTakenSlots();
+      bookingsKnown = true;
+      refresh();
+      if (before && isFull(before)) {
+        showStatus('danger', `Der Termin <strong>${escapeHtml(longLabelOf(before))}</strong> ` +
+          (CAPACITY > 1 ? 'ist inzwischen ausgebucht.' : 'wurde inzwischen von jemand anderem gebucht.') +
+          ' Bitte wähle einen anderen freien Termin.');
+      } else if (!quiet) {
+        showStatus(null);
+      }
+      if (dateList.every((dt) => isFull(dt))) {
+        showStatus('danger', 'Alle Termine sind bereits vergeben.');
+      }
+      return true;
+    } catch (loadError) {
+      if (!quiet) {
+        showStatus('warn', 'Die aktuelle Belegung konnte nicht geladen werden. Du kannst trotzdem buchen; ' +
+          'sollte der Termin schon vergeben sein, wird das in der Übersicht angezeigt.');
+      }
+      return false;
+    }
+  };
+
+  renderDeadline();
+  refresh();
+  showStatus('info', 'Belegung wird geladen …');
+  updateBookings();
+
+  // Buchungsschluss kann waehrend die Seite offen ist erreicht werden.
+  if (deadlineDate && !isClosed()) {
+    const wait = deadlineDate.getTime() - Date.now();
+    if (wait < 2147483647) window.setTimeout(() => { renderDeadline(); refresh(); }, wait + 500);
+  }
+
+  // Beim Zurueckkehren in den Tab die Belegung auffrischen.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') updateBookings({ quiet: true });
+  });
+
+  // ---- Speichern absichern -------------------------------------------------
+  if (!form) return;
+
+  let lastSubmitter = null;
+  form.querySelectorAll('input[type="submit"], button[type="submit"], button:not([type])').forEach((btn) => {
+    btn.addEventListener('click', () => { lastSubmitter = btn; });
+  });
+
+  let verified = false;
+
+  const proceedSubmit = (submitter) => {
+    verified = true;
+    syncJson();
+    if (typeof form.requestSubmit === 'function') {
+      try {
+        if (submitter) form.requestSubmit(submitter); else form.requestSubmit();
+        return;
+      } catch (submitError) { /* Fallback unten */ }
+    }
+    if (submitter && submitter.name) {
+      const hidden = document.createElement('input');
+      hidden.type = 'hidden';
+      hidden.name = submitter.name;
+      hidden.value = submitter.value || '1';
+      form.appendChild(hidden);
+    }
+    // Prototyp-Aufruf, falls ein Formularelement "submit" heisst.
+    HTMLFormElement.prototype.submit.call(form);
+  };
+
+  form.addEventListener('submit', (event) => {
+    const submitter = event.submitter || lastSubmitter;
+    lastSubmitter = null;
+    // Abbrechen nie blockieren.
+    if (submitter && /cancel/i.test(submitter.name || '')) return;
+    syncJson();
+    if (verified) return;
+
+    event.preventDefault();
+
+    if (isLocked()) {
+      renderDeadline();
+      showStatus('danger', `Der Buchungsschluss (${escapeHtml(deadlineText)}) ist vorbei. ` +
+        'Bitte wende dich an deinen Lehrer, wenn du noch einen Termin brauchst.');
+      if (statusBox && statusBox.scrollIntoView) statusBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    const chosen = selectedSlot();
+    if (CONFIG.extraNames && currentNames().length < minNames) {
+      showStatus('danger', `Bitte trage mindestens ${minNames} ${minNames === 1 ? 'Namen' : 'Namen'} unter \u201e${escapeHtml(CONFIG.label)}\u201c ein.`);
+      if (namesBox && namesBox.scrollIntoView) namesBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (!chosen) {
+      showStatus('danger', 'Bitte wähle zuerst einen freien Termin aus.');
+      if (statusBox && statusBox.scrollIntoView) statusBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    // Unmittelbar vor dem Speichern noch einmal pruefen, ob der Termin noch frei ist.
+    showStatus('info', 'Termin wird geprüft …');
+    updateBookings({ quiet: true }).then((ok) => {
+      if (ok && isFull(chosen)) {
+        if (statusBox && statusBox.scrollIntoView) statusBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      showStatus(null);
+      proceedSubmit(submitter);
+    });
+  });
+})();
+</script>

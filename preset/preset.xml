@@ -1,0 +1,56 @@
+<?xml version="1.0"?>
+<preset>
+
+<description/>
+
+<settings>
+<intro/>
+<comments>0</comments>
+<requiredentries>0</requiredentries>
+<requiredentriestoview>0</requiredentriestoview>
+<maxentries>1</maxentries>
+<rssarticles>0</rssarticles>
+<approval>0</approval>
+<manageapproved>1</manageapproved>
+<defaultsortdir>0</defaultsortdir>
+<defaultsort>0</defaultsort>
+</settings>
+
+<field>
+<type>menu</type>
+<name>events</name>
+<description>Termine (nur vom Organisator pflegen: eine Zeile je Termin, Format JJJJ-MM-TTTHH:MM, JJJJ-MM-TTTHH:MM-HH:MM fuer einen Zeitraum oder JJJJ-MM-TT fuer ganztaegig)</description>
+<required>0</required>
+<param1>2026-12-03T14:30-14:40
+2026-12-03T14:40-14:50
+2026-12-03T14:50-15:00
+2026-12-03T15:00-15:10
+2026-12-03T15:10-15:20
+2026-12-03T15:20-15:30
+2026-12-03T15:30-15:40
+2026-12-03T15:40-15:50
+2026-12-03T15:50-16:00
+2026-12-03T16:00-16:10
+2026-12-03T16:10-16:20
+2026-12-03T16:20-16:30</param1>
+</field>
+
+<field>
+<type>text</type>
+<name>json</name>
+<description>Gebuchter Termin (wird automatisch befuellt - bitte nicht bearbeiten)</description>
+<required>0</required>
+</field>
+
+<field>
+<type>textarea</type>
+<name>note</name>
+<description>Notiz (optional)</description>
+<required>0</required>
+<param2>60</param2>
+<param3>5</param3>
+<param4>1</param4>
+<param5>0</param5>
+</field>
+
+</preset>

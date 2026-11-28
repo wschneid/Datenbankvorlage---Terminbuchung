@@ -1,0 +1,94 @@
+<div class="tf-app tf-single">
+  <div class="tf-panel">
+    <div class="tf-panel__bar">Buchung</div>
+    <div class="tf-panel__body">
+
+      <div class="tf-panel__head">
+        <div>
+          <p class="tf-card-title">##user##</p>
+          <p class="tf-subtitle">Gebuchter Termin</p>
+        </div>
+      </div>
+
+      <div id="tf-single-json" class="tf-hidden">[[json]]</div>
+      <div id="tf-single-body"></div>
+
+      <div class="tf-notefield">
+        <span class="tf-label">[[note#description]]</span>
+        <div>[[note]]</div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const DATE_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d(-([01]\d|2[0-3]):[0-5]\d)?$/;
+  const ALL_DAY_PATTERN   = /^\d{4}-\d{2}-\d{2}$/;
+  const ALL_DAY_LABEL = 'ganztägig';
+  const WEEKDAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+
+  const formatDay = (isoDay) => {
+    const [year, month, day] = isoDay.split('-').map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return `${WEEKDAYS[date.getUTCDay()]}, ${String(day).padStart(2, '0')}.${String(month).padStart(2, '0')}.${year}`;
+  };
+
+  const jsonEl = document.getElementById('tf-single-json');
+  const target = document.getElementById('tf-single-body');
+  if (!jsonEl || !target) return;
+
+  // .textContent, weil [[json]] aus Nutzereingaben stammt.
+  let booking = null;
+  let names = [];
+  try {
+    const data = JSON.parse(jsonEl.textContent.trim() || '{}') || {};
+    if (Array.isArray(data.names)) {
+      names = data.names.filter((n) => typeof n === 'string' && n.trim()).map((n) => n.trim().slice(0, 80));
+    }
+    if (typeof data.booking === 'string' &&
+        (DATE_TIME_PATTERN.test(data.booking) || ALL_DAY_PATTERN.test(data.booking))) {
+      booking = data.booking;
+    }
+  } catch (parseError) {
+    booking = null;
+  }
+
+  if (!booking) {
+    target.innerHTML = '<div class="tf-empty">Kein Termin gebucht.</div>';
+    return;
+  }
+
+  const [day, time] = booking.split('T');
+  let timeText = `<em>${ALL_DAY_LABEL}</em>`;
+  if (time) {
+    const [start, end] = time.split('-');
+    timeText = `${end ? `${start}–${end}` : start} Uhr`;
+  }
+
+  target.innerHTML = '<div class="tf-single-list"><div class="tf-single-row">' +
+    `<span class="tf-single-row__date">${formatDay(day)}<span class="tf-single-row__time">&middot; ${timeText}</span></span>` +
+    '<span class="tf-chip tf-chip--booked">✓ gebucht</span>' +
+    '</div></div>';
+
+  if (names.length > 0) {
+    const box = document.createElement('div');
+    box.className = 'tf-single-names';
+    const label = document.createElement('span');
+    label.className = 'tf-label';
+    label.textContent = 'Weitere Personen';
+    const list = document.createElement('ul');
+    list.className = 'tf-single-names__list';
+    names.forEach((n) => {
+      const li = document.createElement('li');
+      li.textContent = n;   // textContent: Namen stammen aus Nutzereingaben
+      list.appendChild(li);
+    });
+    box.append(label, list);
+    target.appendChild(box);
+  }
+})();
+</script>

@@ -1,0 +1,1124 @@
+/* ==========================================================================
+   Terminfindung - Farbschema Navy / Hellblau
+   Alle Regeln haengen an .tf-app, damit nichts ausserhalb der Aktivitaet
+   beeinflusst wird. Die Karten und die Tabelle tragen ihre eigenen hellen
+   Flaechen, damit sie in jedem Moodle-Theme identisch aussehen.
+   ========================================================================== */
+
+.tf-app {
+    /* Grundpalette */
+    --tf-navy:     #0f4c81;   /* Kopfleisten, Tabellenkopf, Buttons */
+    --tf-navy-dk:  #0a3557;   /* Hover auf Navy-Flaechen */
+    --tf-ink:      #000000;   /* Flie\00DFtext */
+    --tf-ink-soft: #444444;   /* Sekundaertext */
+    --tf-border:   #000000;   /* Aussenkanten von Karten und Tabelle */
+    /* Innenlinien der Matrix: reines Schwarz waere bei so vielen Zellen zu
+       schwer, deshalb ein abgeleiteter, deutlich sichtbarer Blauton. */
+    --tf-grid:     #9fb6cc;
+    --tf-row-a:    #eaf1f8;   /* helle Flaeche in Karten und Hinweisen */
+    --tf-row-b:    #f5f9fd;   /* Zebrastreifen der Matrix */
+    --tf-row-hi:   #dcebfa;   /* Spalte des besten Termins */
+    --tf-row-hov:  #e4f0fb;   /* Zeile unter dem Mauszeiger */
+
+    /* Tabelle - bewusst deutlich leichter als die Karten-Kopfleisten */
+    --tf-tbl-edge:    #000000;  /* Aussenkante der Tabelle */
+    --tf-tbl-line:    #dfe7f0;  /* Zeilenlinien */
+    --tf-tbl-sep:     #c8d6e5;  /* Trennung der Tagesgruppen */
+    --tf-head-a:      #dce9f6;  /* Kopfzeile Datum */
+    --tf-head-b:      #eef5fc;  /* Kopfzeile Uhrzeit und Summenzeile */
+    --tf-head-best-a: #c5dcf2;  /* dito, hervorgehobene Spalte */
+    --tf-head-best:   #d8e9fa;
+    --tf-card:     #ffffff;
+
+    /* Statusfarben - kraeftig und voll gesaettigt, damit die Pillen auch im
+       Ruhezustand klar als Ja / Vielleicht / Nein lesbar sind. */
+    --tf-yes:        #1e8e3e;
+    --tf-yes-tint:   #c9ebd2;
+    --tf-yes-ink:    #0d5423;
+    --tf-maybe:      #e08600;
+    --tf-maybe-tint: #ffe3b8;
+    --tf-maybe-ink:  #8a5200;
+    --tf-no:         #d32f2f;
+    --tf-no-tint:    #fbcfcf;
+    --tf-no-ink:     #8f1d1d;
+
+    /* Klassisches Kalenderblatt. Der rote Balken ist der einzige warme Ton im
+       Schema - er macht die Kachel als Kalender erkennbar. Wer ihn ins Navy
+       holen moechte, aendert nur --tf-cal-band. */
+    --tf-cal-band:    #c0392b;
+    --tf-cal-band-we: #8e2323;
+    --tf-cal-sheet:   #ffffff;
+    --tf-cal-ink:     #000000;
+
+    --tf-radius:    15px;
+    --tf-radius-sm: 15px;
+    --tf-radius-xs: 6px;
+    --tf-shadow:      0 1px 4px rgba(0, 0, 0, .08);
+    --tf-shadow-card: 0 1px 4px rgba(0, 0, 0, .08);
+
+    font-variant-numeric: tabular-nums;
+}
+
+.tf-app *,
+.tf-app *::before,
+.tf-app *::after { box-sizing: border-box; }
+
+.tf-hidden { display: none !important; }
+
+/* Nur fuer Screenreader - die Aktionsspalte braucht keine sichtbare
+   Ueberschrift, das Drei-Punkte-Menue erklaert sich selbst. */
+.tf-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ---------- Karte --------------------------------------------------------- */
+
+.tf-panel {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    margin-bottom: 1rem;
+    border: 1px solid var(--tf-border);
+    border-radius: var(--tf-radius-sm);
+    background: var(--tf-card);
+    color: var(--tf-ink);
+    box-shadow: var(--tf-shadow-card);
+}
+
+.tf-panel__bar {
+    padding: 12px 16px;
+    background: var(--tf-navy);
+    color: #fff;
+    border-bottom: 1px solid var(--tf-border);
+    font-size: 1em;
+}
+
+.tf-panel__body { flex: 1 1 auto; padding: 16px; }
+
+.tf-panel__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.tf-card-title {
+    margin: 0 0 4px;
+    font-size: 1.15em;
+    font-weight: 700;
+    color: var(--tf-ink);
+}
+
+.tf-subtitle {
+    margin: 0;
+    font-size: .92em;
+    line-height: 1.6;
+    color: var(--tf-ink-soft);
+}
+
+/* Ueberschrift der Listenansicht steht auf dem Seitenhintergrund und erbt
+   deshalb bewusst die Textfarbe des Themes. */
+.tf-list__title { margin: 0 0 .25rem; font-size: 1.25rem; font-weight: 700; }
+.tf-list__lead  { margin: 0 0 1rem; font-size: .92em; opacity: .75; }
+
+/* ---------- Fortschritt --------------------------------------------------- */
+
+.tf-progress { min-width: 170px; }
+
+.tf-progress__label {
+    display: block;
+    font-size: .8em;
+    font-weight: 600;
+    color: var(--tf-ink-soft);
+    margin-bottom: 5px;
+    text-align: right;
+}
+
+.tf-progress__track {
+    height: 7px;
+    border-radius: 999px;
+    background: var(--tf-row-b);
+    border: 1px solid var(--tf-grid);
+    overflow: hidden;
+}
+
+.tf-progress__bar {
+    height: 100%;
+    width: 0;
+    background: var(--tf-navy);
+    transition: width .25s ease;
+}
+
+/* ---------- Sammel-Buttons ------------------------------------------------ */
+
+.tf-bulk {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 12px;
+    margin-bottom: 12px;
+    border: 1px solid var(--tf-grid);
+    border-radius: var(--tf-radius-xs);
+    background: var(--tf-row-a);
+}
+
+.tf-bulk__label {
+    font-size: .84em;
+    font-weight: 700;
+    color: var(--tf-navy);
+    margin-right: 4px;
+}
+
+.tf-bulk__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 12px;
+    font: inherit;
+    font-size: .84em;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--tf-ink);
+    background: var(--tf-card);
+    border: 1px solid var(--tf-border);
+    border-radius: var(--tf-radius-xs);
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.tf-bulk__btn:hover { border-color: var(--tf-border); background: var(--tf-row-b); }
+
+.tf-bulk__btn[data-status="yes"].is-active   { background: var(--tf-yes);   border-color: var(--tf-yes);   color: #fff; }
+.tf-bulk__btn[data-status="maybe"].is-active { background: var(--tf-maybe); border-color: var(--tf-maybe); color: #fff; }
+.tf-bulk__btn[data-status="no"].is-active    { background: var(--tf-no);    border-color: var(--tf-no);    color: #fff; }
+.tf-bulk__btn.is-active { font-weight: 700; }
+
+/* ---------- Tageskarte mit Kalenderblatt ---------------------------------- */
+
+.tf-day {
+    display: flex;
+    align-items: stretch;
+    gap: 14px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    border: 1px solid var(--tf-grid);
+    border-radius: var(--tf-radius-xs);
+    background: var(--tf-card);
+}
+
+.tf-days .tf-day:nth-child(even) { background: var(--tf-row-a); }
+
+/* Klassisches Kalenderblatt: farbiger Monatsbalken oben, grosse Tageszahl auf
+   hellem Blatt, Wochentag darunter. Wochenenden bekommen einen dunkleren
+   Balken und eine rote Tageszahl. */
+.tf-day__date {
+    flex: 0 0 4.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    overflow: hidden;
+    padding: 0;
+    border: 1px solid var(--tf-grid);
+    border-radius: var(--tf-radius-xs);
+    background: var(--tf-cal-sheet);
+    color: var(--tf-cal-ink);
+    text-align: center;
+    line-height: 1.15;
+    box-shadow: 0 1px 3px rgba(26, 58, 92, .18);
+}
+
+.tf-day__mon {
+    padding: 3px 4px 4px;
+    background: var(--tf-cal-band);
+    color: #fff;
+    font-size: .66em;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .07em;
+}
+
+.tf-day__num {
+    padding: 3px 4px 0;
+    font-size: 1.7em;
+    font-weight: 700;
+    letter-spacing: -.03em;
+}
+
+.tf-day__dow {
+    padding: 0 4px 5px;
+    font-size: .68em;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--tf-ink-soft);
+}
+
+.tf-day--weekend .tf-day__mon { background: var(--tf-cal-band-we); }
+.tf-day--weekend .tf-day__num,
+.tf-day--weekend .tf-day__dow { color: var(--tf-cal-band); }
+
+.tf-day__slots {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    justify-content: center;
+    min-width: 0;
+}
+
+.tf-slot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 5px 2px;
+}
+
+.tf-day__slots .tf-slot + .tf-slot { border-top: 1px solid var(--tf-grid); }
+
+.tf-slot__time {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+    font-size: .95em;
+    color: var(--tf-navy);
+}
+
+.tf-slot__time .tf-allday {
+    font-size: .72em;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    padding: 2px 8px;
+    border: 1px solid var(--tf-grid);
+    border-radius: 999px;
+    background: var(--tf-card);
+    color: var(--tf-ink-soft);
+}
+
+/* ---------- Antwort-Pillen ------------------------------------------------ */
+
+/* Drei eigenstaendige Pillen statt eines zusammenhaengenden Blocks: jede
+   traegt schon im Ruhezustand ihre eigene Farbe. */
+.tf-seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.tf-seg__input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.tf-seg__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+    padding: 5px 13px;
+    border: 2px solid;
+    border-radius: 999px;
+    background: var(--tf-card);
+    font-size: .84em;
+    font-weight: 700;
+    line-height: 1.45;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color .15s ease, color .15s ease,
+                border-color .15s ease, box-shadow .15s ease;
+}
+
+.tf-seg__sym { font-size: 1em; line-height: 1; }
+
+.tf-seg__btn--yes   { color: var(--tf-yes-ink);   border-color: var(--tf-yes);   background: var(--tf-yes-tint); }
+.tf-seg__btn--maybe { color: var(--tf-maybe-ink); border-color: var(--tf-maybe); background: var(--tf-maybe-tint); }
+.tf-seg__btn--no    { color: var(--tf-no-ink);    border-color: var(--tf-no);    background: var(--tf-no-tint); }
+
+.tf-seg__btn--yes:hover   { background: var(--tf-yes);   color: #fff; }
+.tf-seg__btn--maybe:hover { background: var(--tf-maybe); color: #fff; }
+.tf-seg__btn--no:hover    { background: var(--tf-no);    color: #fff; }
+
+/* Aktiver Zustand: per JS gesetzte .is-active plus :checked als Fallback,
+   falls JavaScript ausfaellt. Neben der Fuellung wirkt die Fettung, damit der
+   Zustand auch ohne Farbwahrnehmung erkennbar bleibt. */
+.tf-seg__btn.is-active,
+.tf-seg__input:checked + .tf-seg__btn { font-weight: 800; color: #fff; }
+
+.tf-seg__btn--yes.is-active,
+.tf-seg__input:checked + .tf-seg__btn--yes {
+    background: var(--tf-yes); border-color: var(--tf-yes);
+    box-shadow: 0 1px 5px rgba(30, 142, 62, .5);
+}
+
+.tf-seg__btn--maybe.is-active,
+.tf-seg__input:checked + .tf-seg__btn--maybe {
+    background: var(--tf-maybe); border-color: var(--tf-maybe);
+    box-shadow: 0 1px 5px rgba(224, 134, 0, .5);
+}
+
+.tf-seg__btn--no.is-active,
+.tf-seg__input:checked + .tf-seg__btn--no {
+    background: var(--tf-no); border-color: var(--tf-no);
+    box-shadow: 0 1px 5px rgba(211, 47, 47, .5);
+}
+
+/* Das echte Eingabefeld ist ausgeblendet - der Tastaturfokus muss deshalb am
+   Label sichtbar werden, sonst ist die Auswahl per Tab nicht bedienbar. */
+.tf-seg__input:focus-visible + .tf-seg__btn,
+.tf-seg__input:focus + .tf-seg__btn {
+    outline: 2px solid var(--tf-border);
+    outline-offset: 2px;
+}
+
+/* Auf schmalen Displays nur die Symbole zeigen. */
+@media (max-width: 640px) {
+    .tf-seg__txt { display: none; }
+    .tf-seg__btn { padding: 5px 11px; }
+    .tf-day { gap: 10px; padding: 9px 10px; }
+    .tf-day__date { flex-basis: 3.6rem; }
+    .tf-day__num { font-size: 1.4em; }
+}
+
+/* ---------- Notizfeld ----------------------------------------------------- */
+
+.tf-notefield {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--tf-grid);
+}
+
+.tf-label {
+    display: block;
+    font-size: .84em;
+    font-weight: 700;
+    color: var(--tf-navy);
+    margin-bottom: 6px;
+}
+
+/* ---------- Hinweise ------------------------------------------------------ */
+
+.tf-alert {
+    display: flex;
+    gap: 10px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    border: 1px solid;
+    border-radius: var(--tf-radius-xs);
+    font-size: .86em;
+    line-height: 1.55;
+}
+
+.tf-alert code {
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, .07);
+    font-size: .92em;
+}
+
+.tf-alert--warn   { border-color: var(--tf-maybe); background: var(--tf-maybe-tint); color: var(--tf-maybe-ink); }
+.tf-alert--danger { border-color: var(--tf-no);    background: var(--tf-no-tint);    color: var(--tf-no-ink); }
+.tf-alert__icon   { flex: 0 0 auto; }
+
+.tf-empty {
+    padding: 24px 16px;
+    text-align: center;
+    border: 1px dashed var(--tf-grid);
+    border-radius: var(--tf-radius-xs);
+    background: var(--tf-row-a);
+    color: var(--tf-ink-soft);
+    font-size: .92em;
+}
+
+/* ---------- Status-Chips (Einzelansicht) ---------------------------------- */
+
+.tf-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 11px;
+    border: 1px solid;
+    border-radius: 999px;
+    font-size: .8em;
+    font-weight: 700;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+.tf-chip--yes   { background: var(--tf-yes);   border-color: var(--tf-yes);   color: #fff; }
+.tf-chip--maybe { background: var(--tf-maybe); border-color: var(--tf-maybe); color: #fff; }
+.tf-chip--no    { background: var(--tf-no);    border-color: var(--tf-no);    color: #fff; }
+.tf-chip--open  { background: var(--tf-card);  border-color: var(--tf-grid);  color: var(--tf-ink-soft); }
+
+.tf-single-list {
+    border: 1px solid var(--tf-grid);
+    border-radius: var(--tf-radius-xs);
+    overflow: hidden;
+}
+
+.tf-single-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 14px;
+    background: var(--tf-card);
+}
+
+.tf-single-row:nth-child(even) { background: var(--tf-row-a); }
+.tf-single-row + .tf-single-row { border-top: 1px solid var(--tf-grid); }
+
+.tf-single-row__date { font-weight: 700; font-size: .9em; color: var(--tf-ink); }
+.tf-single-row__time { font-weight: 500; color: var(--tf-ink-soft); margin-left: 5px; }
+
+.tf-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+}
+
+/* ---------- Belegungsstand (Hero) ---------------------------------------- */
+/* Bewusst in Gruen statt im Navy/Hellblau der Tabelle, damit sich die
+   Auswertung klar von der Uebersicht abhebt; ohne farbigen Seitenbalken. */
+
+.tf-app {
+    --tf-hero-bg:     #eef8f1;
+    --tf-hero-border: #7cc395;
+    --tf-hero-accent: #1e7a3c;
+    --tf-hero-ink:    #0d3d1d;
+}
+
+.tf-hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+    margin-bottom: 1rem;
+    border: 1px solid var(--tf-hero-border);
+    border-radius: var(--tf-radius-sm);
+    background: var(--tf-hero-bg);
+    color: var(--tf-hero-ink);
+    box-shadow: var(--tf-shadow);
+}
+
+.tf-hero__star {
+    flex: 0 0 auto;
+    width: 2.4rem;
+    height: 2.4rem;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--tf-hero-accent);
+    color: #fff;
+    font-size: 1.1em;
+}
+
+.tf-hero__body { flex: 1 1 12rem; min-width: 0; }
+.tf-hero__dates { font-size: 1.05em; font-weight: 700; color: var(--tf-hero-ink); }
+.tf-hero__meta { font-size: .84em; color: var(--tf-hero-accent); margin-top: 2px; }
+
+/* ---------- Matrix-Tabelle ------------------------------------------------ */
+
+/* Zwei verschachtelte Container: aussen wird gerundet und beschnitten, innen
+   gescrollt. Ein einzelner Container kann beides nicht zuverlaessig - sobald
+   die :has()-Regel weiter unten `overflow: visible` setzt, um das
+   Aktionsmenue nicht abzuschneiden, waere die Rundung sonst weg. */
+.tf-tablecard {
+    overflow: hidden;
+    border: 1px solid var(--tf-tbl-edge);
+    border-radius: var(--tf-radius);
+    background: var(--tf-card);
+    box-shadow: var(--tf-shadow);
+    margin-bottom: 1rem;
+}
+
+.tf-scroll {
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* Ein geoeffnetes Moodle-Aktionsmenue wuerde vom Scroll-Container
+   abgeschnitten. In Browsern mit :has() heben wir das Abschneiden solange
+   auf; die Rundung sitzt am aeusseren Container und bleibt davon unberuehrt. */
+.tf-scroll:has(.dropdown-menu.show),
+.tf-scroll:has([aria-expanded="true"]) { overflow: visible; }
+
+.tf-matrix {
+    width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+    color: var(--tf-ink);
+}
+
+.tf-matrix th,
+.tf-matrix td {
+    padding: 8px 14px;
+    white-space: nowrap;
+    vertical-align: middle;
+    border: 0;
+    border-bottom: 1px solid var(--tf-tbl-line);
+}
+
+/* Heller Kopf statt durchgehender Farbflaeche: die Datumszeile traegt einen
+   zarten Blauton, die Uhrzeitzeile ist fast weiss. Zusammengehalten wird der
+   Kopf von einer kraeftigen Unterkante in der Akzentfarbe. */
+.tf-matrix thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    color: var(--tf-ink);
+    font-weight: 600;
+    text-align: center;
+}
+
+.tf-matrix thead tr:first-child th {
+    padding-top: 11px;
+    background: var(--tf-head-a);
+    font-size: .74em;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.tf-matrix thead tr:last-child th {
+    padding-bottom: 9px;
+    background: var(--tf-head-b);
+    font-size: .82em;
+    border-bottom: 2px solid var(--tf-navy);
+}
+
+/* Tagesgruppen dezent trennen. */
+.tf-matrix th.tf-col-day,
+.tf-matrix td.tf-col-day { border-left: 1px solid var(--tf-tbl-sep); }
+
+.tf-matrix tbody td { font-size: .86em; background: var(--tf-card); }
+
+/* Sehr leichte Zebrastreifen - die Statusfarben sollen die Tabelle tragen,
+   nicht der Hintergrund. Deckend, damit die fixierte Namensspalte beim
+   seitlichen Scrollen blickdicht bleibt. */
+.tf-matrix tbody tr:nth-child(even) td { background: var(--tf-row-b); }
+
+/* Hervorgehobene Spalte: gleiche Spezifitaet wie die Zebraregel, steht
+   deshalb bewusst danach. */
+.tf-matrix tbody tr td.tf-best { background: var(--tf-row-hi); }
+
+.tf-matrix tbody tr:hover td,
+.tf-matrix tbody tr:hover td.tf-best { background: var(--tf-row-hov); }
+
+.tf-matrix tbody tr:last-child td { border-bottom: 0; }
+
+.tf-matrix .tf-sticky {
+    position: sticky;
+    left: 0;
+    z-index: 4;
+    text-align: left;
+    border-right: 1px solid var(--tf-tbl-sep);
+}
+
+.tf-matrix thead th.tf-sticky { z-index: 6; }
+
+.tf-matrix thead th.tf-best { background: var(--tf-head-best); }
+.tf-matrix thead tr:first-child th.tf-best { background: var(--tf-head-best-a); }
+
+.tf-time-head { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; }
+.tf-time-head__star { font-size: .7em; color: var(--tf-ink); }
+
+.tf-matrix__name {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 14rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tf-matrix__name a { color: var(--tf-ink); }
+
+.tf-avatar {
+    flex: 0 0 auto;
+    width: 1.7rem;
+    height: 1.7rem;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--tf-navy);
+    color: #fff;
+    font-size: .68em;
+    font-weight: 700;
+}
+
+/* Statuspunkte */
+.tf-dot {
+    display: inline-grid;
+    place-items: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    font-size: .95em;
+    font-weight: 700;
+    line-height: 1;
+    color: #fff;
+}
+
+.tf-dot--yes   { background: var(--tf-yes); }
+.tf-dot--maybe { background: var(--tf-maybe); }
+.tf-dot--no    { background: var(--tf-no); }
+.tf-dot--open  { background: transparent; border: 1px dashed var(--tf-tbl-line); color: var(--tf-ink-soft); }
+
+.tf-matrix td.tf-cell { text-align: center; }
+
+/* Summenzeile: heller Abschluss mit kraeftiger Oberkante. */
+.tf-matrix tfoot td {
+    background: var(--tf-head-b);
+    color: var(--tf-ink);
+    font-weight: 700;
+    text-align: center;
+    font-size: .82em;
+    border-bottom: 0;
+    border-top: 2px solid var(--tf-navy);
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+}
+
+.tf-matrix tfoot td.tf-best { background: var(--tf-head-best); }
+.tf-matrix tfoot td.tf-sticky { z-index: 5; text-align: left; }
+
+.tf-count {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border: 0;
+    border-radius: var(--tf-radius-xs);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color .15s ease;
+}
+
+.tf-count:hover { background: var(--tf-row-hov); }
+
+.tf-count__bar {
+    width: 2.6rem;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--tf-tbl-line);
+    overflow: hidden;
+}
+
+.tf-count__fill { display: block; height: 100%; background: var(--tf-ink); border-radius: 999px; }
+
+.tf-matrix .tf-actions-cell { text-align: right; }
+.tf-matrix .tf-actions-cell a { margin-left: 6px; }
+.tf-matrix .tf-actions-cell a:first-child { margin-left: 0; }
+
+.tf-iconbtn {
+    display: inline-grid;
+    place-items: center;
+    width: 1.8rem;
+    height: 1.8rem;
+    padding: 0;
+    border: 1px solid var(--tf-tbl-line);
+    border-radius: 50%;
+    background: var(--tf-card);
+    color: var(--tf-ink);
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease;
+}
+
+.tf-iconbtn:hover { border-color: var(--tf-navy); background: var(--tf-head-b); }
+
+.tf-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 20px;
+    border: 1px solid var(--tf-border);
+    border-radius: var(--tf-radius-xs);
+    background: var(--tf-card);
+    color: var(--tf-ink);
+    font: inherit;
+    font-size: .88em;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color .15s ease;
+}
+
+.tf-btn:hover { background: var(--tf-head-b); }
+
+.tf-btn--primary { background: var(--tf-navy); border-color: var(--tf-navy); color: #fff; }
+.tf-btn--primary:hover { background: var(--tf-navy-dk); border-color: var(--tf-navy-dk); }
+
+.tf-copied { font-size: .84em; font-weight: 700; color: var(--tf-yes); margin-left: 10px; }
+
+/* ---------- Modal --------------------------------------------------------- */
+/* Moodle liefert Bootstraps CSS aus, aber nicht dessen JS-Bundle - deshalb
+   ist die Modal-Mechanik hier selbst gebaut. */
+
+.tf-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1080;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+
+.tf-modal.is-open { display: flex; }
+
+.tf-modal__backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(26, 58, 92, .55);
+}
+
+.tf-modal__dialog {
+    position: relative;
+    width: min(30rem, 100%);
+    max-height: 90vh;
+    overflow: auto;
+    border: 1px solid var(--tf-border);
+    border-radius: var(--tf-radius-sm);
+    background: var(--tf-card);
+    color: var(--tf-ink);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .3);
+}
+
+.tf-modal__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 12px 16px;
+    background: var(--tf-navy);
+    color: #fff;
+    border-bottom: 1px solid var(--tf-border);
+}
+
+.tf-modal__title { margin: 0; font-size: 1em; font-weight: 700; }
+
+.tf-modal__close {
+    border: 0;
+    background: transparent;
+    color: #fff;
+    font-size: 1.3em;
+    line-height: 1;
+    cursor: pointer;
+    opacity: .85;
+    padding: 0 4px;
+}
+
+.tf-modal__close:hover { opacity: 1; }
+
+.tf-modal__body { padding: 16px; }
+
+.tf-modal__meta {
+    padding: 10px 12px;
+    margin-bottom: 14px;
+    border: 1px solid var(--tf-grid);
+    border-radius: var(--tf-radius-xs);
+    background: var(--tf-row-a);
+    color: var(--tf-ink);
+    font-size: .9em;
+}
+
+.tf-field { margin-bottom: 12px; }
+
+.tf-field label {
+    display: block;
+    font-size: .84em;
+    font-weight: 700;
+    color: var(--tf-navy);
+    margin-bottom: 5px;
+}
+
+.tf-field input {
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--tf-grid);
+    border-radius: var(--tf-radius-xs);
+    background: var(--tf-card);
+    color: var(--tf-ink);
+    font: inherit;
+    font-size: .9em;
+}
+
+.tf-field input:focus { outline: 2px solid var(--tf-border); outline-offset: 1px; }
+
+.tf-modal__foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--tf-grid);
+    background: var(--tf-row-a);
+}
+
+/* ---------- Erweiterte Suche ---------------------------------------------- */
+
+.tf-search-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: 14px;
+}
+
+/* ==========================================================================
+   Terminbuchung (Einzelbuchung): Buchen-Button, Belegtzustand, Uebersicht
+   ========================================================================== */
+
+.tf-alert--info { border-color: var(--tf-navy); background: var(--tf-row-a); color: var(--tf-navy-dk); }
+
+/* Buchen-Pille je Termin */
+.tf-book {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 8.5rem;
+    margin: 0;
+    padding: 5px 14px;
+    border: 2px solid var(--tf-navy);
+    border-radius: 999px;
+    background: var(--tf-card);
+    color: var(--tf-navy);
+    font-size: .84em;
+    font-weight: 700;
+    line-height: 1.45;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+
+.tf-book:hover { background: var(--tf-row-hi); }
+
+.tf-book.is-active,
+.tf-book__input:checked + .tf-book {
+    background: var(--tf-yes);
+    border-color: var(--tf-yes);
+    color: #fff;
+    font-weight: 800;
+    box-shadow: 0 1px 5px rgba(30, 142, 62, .5);
+}
+
+.tf-book.is-taken,
+.tf-book__input:disabled + .tf-book {
+    border-color: #b9c2cc;
+    background: #eceff2;
+    color: #6b7580;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+.tf-book__input:focus-visible + .tf-book,
+.tf-book__input:focus + .tf-book {
+    outline: 2px solid var(--tf-border);
+    outline-offset: 2px;
+}
+
+.tf-slot.is-taken .tf-slot__time { color: #8a939c; text-decoration: line-through; }
+.tf-slot.is-selected { background: var(--tf-yes-tint); border-radius: var(--tf-radius-xs); }
+
+/* Status-Chips */
+.tf-chip--free   { background: var(--tf-yes-tint); border-color: var(--tf-yes); color: var(--tf-yes-ink); }
+.tf-chip--booked { background: var(--tf-navy);     border-color: var(--tf-navy); color: #fff; }
+.tf-chip--double { background: var(--tf-no);       border-color: var(--tf-no);   color: #fff; }
+.tf-chip--warn   { background: var(--tf-maybe);    border-color: var(--tf-maybe); color: #fff; }
+
+/* Buchungstabelle in der Listenansicht */
+.tf-booktable {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: .9em;
+}
+
+.tf-booktable th,
+.tf-booktable td {
+    padding: 8px 14px;
+    text-align: left;
+    vertical-align: middle;
+    white-space: nowrap;
+    border: 0;
+    border-bottom: 1px solid var(--tf-tbl-line);
+}
+
+.tf-booktable thead th {
+    background: var(--tf-head-a);
+    color: var(--tf-ink);
+    font-size: .8em;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    border-bottom: 2px solid var(--tf-navy);
+}
+
+.tf-booktable__day th {
+    background: var(--tf-head-b);
+    color: var(--tf-navy);
+    font-weight: 800;
+    border-bottom: 1px solid var(--tf-tbl-sep);
+}
+
+.tf-booktable tbody tr td { background: var(--tf-card); }
+.tf-booktable tbody tr.is-free td { background: var(--tf-row-b); }
+.tf-booktable tbody tr.is-double td { background: var(--tf-no-tint); }
+.tf-booktable tbody tr:hover td { background: var(--tf-row-hov); }
+
+.tf-booktable__time  { font-weight: 700; color: var(--tf-navy); }
+.tf-booktable__muted { color: var(--tf-ink-soft); }
+.tf-booktable__icon  { width: 1%; text-align: center; }
+.tf-booktable .tf-actions-cell { width: 1%; }
+
+.tf-unbooked-list { margin: .4rem 0 0; padding-left: 1.1rem; }
+.tf-unbooked-list li { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+
+@media (max-width: 640px) {
+    .tf-book { min-width: 0; }
+    .tf-booktable th, .tf-booktable td { padding: 7px 9px; }
+}
+
+/* Weitere Namen (Gruppentermine) */
+.tf-names {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border: 1px solid var(--tf-grid);
+    border-radius: var(--tf-radius-xs);
+    background: var(--tf-row-a);
+}
+.tf-names .tf-subtitle { margin-bottom: 10px; font-size: .86em; }
+.tf-names__list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.tf-names__row { display: flex; align-items: center; gap: 6px; }
+.tf-names__input {
+    flex: 1 1 auto;
+    max-width: 26rem;
+    padding: 6px 10px;
+    border: 1px solid var(--tf-grid);
+    border-radius: var(--tf-radius-xs);
+    background: var(--tf-card);
+    color: var(--tf-ink);
+    font: inherit;
+    font-size: .92em;
+}
+.tf-names__input:focus { outline: 2px solid var(--tf-navy); outline-offset: 1px; }
+.tf-btn--sm { padding: 5px 12px; font-size: .82em; }
+
+/* Buchender links, weitere Namen rechts daneben. Die Namen duerfen nur
+   untereinander umbrechen, nie unter den Buchenden rutschen. */
+.tf-namecell { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; min-width: 0; }
+.tf-namecell .tf-matrix__name { flex: 0 0 auto; }
+.tf-namecell .tf-chip { flex: 0 0 auto; }
+.tf-names-inline {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+    flex: 1 1 auto; min-width: 0;
+    padding-left: 10px; border-left: 1px solid var(--tf-grid);
+}
+.tf-names-inline__item {
+    padding: 1px 8px;
+    border: 1px solid var(--tf-grid);
+    border-radius: 999px;
+    background: var(--tf-card);
+    font-size: .82em;
+    white-space: nowrap;
+}
+.tf-names-inline__item.is-dup { border-color: var(--tf-maybe); background: var(--tf-maybe-tint); color: var(--tf-maybe-ink); font-weight: 700; }
+
+.tf-booktable td { white-space: normal; }
+.tf-booktable .tf-booktable__time, .tf-booktable .tf-booktable__icon { white-space: nowrap; }
+
+.tf-single-names { margin-top: 14px; }
+.tf-single-names__list { margin: 0; padding-left: 1.2rem; }
+
+/* Plaetze, Buchungsschluss, Druckansicht */
+.tf-slot__places { font-weight: 500; font-size: .85em; color: var(--tf-ink-soft); }
+.tf-deadline {
+    display: inline-block;
+    margin: 8px 0 0;
+    padding: 4px 10px;
+    border: 1px solid var(--tf-navy);
+    border-radius: var(--tf-radius-xs);
+    background: var(--tf-row-a);
+    color: var(--tf-navy-dk);
+    font-size: .86em;
+    font-weight: 700;
+}
+.tf-deadline.is-closed { border-color: var(--tf-no); background: var(--tf-no-tint); color: var(--tf-no-ink); }
+.tf-chip--partial { background: var(--tf-row-hi); border-color: var(--tf-navy); color: var(--tf-navy-dk); }
+.tf-toolbar { display: flex; justify-content: flex-end; gap: 8px; margin: 0 0 10px; }
+.tf-toolbar:empty { display: none; }
+.tf-booktable tr.tf-slotstart td { border-top: 1px solid var(--tf-tbl-sep); }
+.tf-check { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: .9em; cursor: pointer; }
+.tf-print-msg { margin: 10px 0 0; color: var(--tf-no-ink); font-size: .86em; font-weight: 700; }
+
+/* Listenansicht: je Tag ein Block mit Kalenderblatt */
+.tf-listday {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    margin-bottom: 18px;
+}
+.tf-listday__aside {
+    flex: 0 0 4.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    position: sticky;
+    top: 70px;
+}
+.tf-listday .tf-day__date { flex: none; }
+.tf-listday__free {
+    font-size: .74em;
+    font-weight: 700;
+    text-align: center;
+    color: var(--tf-yes-ink);
+    line-height: 1.25;
+}
+.tf-listday__free.is-full { color: var(--tf-ink-soft); }
+.tf-listday__card { flex: 1 1 auto; min-width: 0; margin-bottom: 0; }
+
+/* Gleiche Spaltenbreiten in allen Tagesblöcken, damit sie bündig stehen */
+.tf-listday .tf-booktable { table-layout: fixed; min-width: 720px; }
+.tf-listday .tf-booktable th:nth-child(1) { width: 16%; }
+.tf-listday .tf-booktable th:nth-child(2) { width: 17%; }
+/* Spalte 3 "Gebucht von" erhaelt den Rest (ca. 43 %) fuer Buchenden und weitere Namen */
+.tf-listday .tf-booktable th:nth-child(4) { width: 12%; white-space: normal; line-height: 1.25; }
+.tf-listday .tf-booktable th:nth-child(5) { width: 6%; }
+.tf-listday .tf-booktable th:nth-child(6) { width: 6%; }
+.tf-listday .tf-booktable th:nth-child(4),
+.tf-listday .tf-booktable td:nth-child(4) { text-align: center; }
+
+@media (max-width: 640px) {
+    .tf-listday { flex-direction: column; gap: 8px; }
+    .tf-listday__aside { position: static; flex-direction: row; align-items: center; gap: 10px; }
+    .tf-listday .tf-day__date { width: 4rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tf-app * { transition: none !important; }
+}
